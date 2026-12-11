@@ -218,6 +218,45 @@ local function animateWorld()
 	end)
 end
 
+-- Медленно парящие золотистые пылинки вокруг камеры (атмосфера пустыни).
+local function ambientMotes()
+	local holder = Instance.new("Part")
+	holder.Name = "CP_AmbientMotes"
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.new(90, 30, 90)
+	holder.Parent = Workspace
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	emitter.Shape = Enum.ParticleEmitterShape.Box
+	emitter.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	emitter.Rate = 14
+	emitter.Lifetime = NumberRange.new(5, 8)
+	emitter.Speed = NumberRange.new(0.2, 0.8)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Acceleration = Vector3.new(0.4, 0.15, 0.2)
+	emitter.Color = ColorSequence.new(Color3.fromRGB(255, 236, 180))
+	emitter.LightEmission = 0.8
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.3, 0.45),
+		NumberSequenceKeypoint.new(0.7, 0.45),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Size = NumberSequence.new(0.18)
+	emitter.Parent = holder
+	RunService.Heartbeat:Connect(function()
+		local camera = Workspace.CurrentCamera
+		if camera then
+			holder.CFrame = CFrame.new(camera.CFrame.Position)
+		end
+	end)
+end
+
 function Effects.Init(app: any, hud: any, screenGui: ScreenGui)
 	App = app
 	Hud = hud
@@ -232,6 +271,7 @@ function Effects.Init(app: any, hud: any, screenGui: ScreenGui)
 		Parent = gui,
 	})
 	animateWorld()
+	ambientMotes()
 end
 
 return Effects
