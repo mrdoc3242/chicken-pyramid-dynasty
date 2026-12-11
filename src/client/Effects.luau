@@ -11,7 +11,6 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Shared.Config)
 local GameData = require(ReplicatedStorage.Shared.GameData)
 local Theme = require(script.Parent.UI.Theme)
 
@@ -110,20 +109,20 @@ end
 
 function Effects.OnFx(kind: string, payload: any)
 	if kind == "TierUp" then
-		Theme.PlaySound(Config.Sounds.Block, 0.8)
+		Theme.PlaySound("TierUp", 0.8)
 		flash(Theme.Colors.Gold, 0.35)
 		coinBurst(string.format("Ярус %d!", payload and payload.Tier or 0))
 	elseif kind == "Sale" then
-		Theme.PlaySound(Config.Sounds.Sale, 0.8)
+		Theme.PlaySound("Sale", 0.8)
 		coinBurst(string.format("+R$ %d", payload and payload.Price or 0))
 		confetti(25)
 	elseif kind == "EggCollected" then
-		Theme.PlaySound(Config.Sounds.Collect, 0.5)
+		Theme.PlaySound("Collect", 0.5)
 	elseif kind == "Hatch" then
-		Theme.PlaySound(Config.Sounds.Lay, 0.8)
+		Theme.PlaySound("Hatch", 0.9)
 		confetti(20)
 	elseif kind == "Rebirth" then
-		Theme.PlaySound(Config.Sounds.Rebirth, 1)
+		Theme.PlaySound("Rebirth", 1)
 		flash(Color3.fromRGB(255, 240, 200), 0.7)
 		confetti(80)
 	end
@@ -133,7 +132,7 @@ function Effects.OnGlobal(kind: string, payload: any)
 	local me = Players.LocalPlayer
 	if kind == "Finale" then
 		local mine = payload.UserId == me.UserId
-		Theme.PlaySound(Config.Sounds.Finale, 0.9)
+		Theme.PlaySound("Finale", 0.9)
 		Hud.Banner(
 			"Эстафета Вершины!",
 			string.format("Курица %s игрока %s достигла вершины круга %s и снесла Предсмертное яйцо!", payload.ChickenName, payload.PlayerName, GameData.Roman(payload.Circle)),
@@ -156,7 +155,7 @@ function Effects.OnGlobal(kind: string, payload: any)
 			confetti(60)
 		end
 	elseif kind == "Shout" then
-		Theme.PlaySound(Config.Sounds.Sale, 1)
+		Theme.PlaySound("Sale", 1)
 		local isMe = payload.UserId == me.UserId
 		Hud.Banner("📣 Глашатай", string.format("%s приглашает всех к своему прилавку!", payload.Name), {
 			Duration = 12,
@@ -168,7 +167,7 @@ function Effects.OnGlobal(kind: string, payload: any)
 		})
 		Effects.ChatMessage(string.format("[Глашатай] %s приглашает к своему прилавку!", payload.Name), Color3.fromRGB(255, 120, 220))
 	elseif kind == "Luck" then
-		Theme.PlaySound(Config.Sounds.Rebirth, 0.6)
+		Theme.PlaySound("Rebirth", 0.6)
 		Hud.Banner("🍀 Удача сервера!", string.format("%s ускорил кладку всех куриц на сервере на 10 минут!", payload.Name), { Duration = 7, Color = Color3.fromRGB(40, 70, 30) })
 		Effects.ChatMessage(string.format("[Удача] %s включил Удачу сервера: +50%% к кладке на 10 минут!", payload.Name), Color3.fromRGB(120, 255, 140))
 	elseif kind == "Rebirth" then

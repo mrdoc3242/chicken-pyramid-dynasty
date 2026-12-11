@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local GameData = require(ReplicatedStorage.Shared.GameData)
 
 local PyramidService = {}
@@ -122,7 +123,7 @@ end
 
 local function playBlockSound(parent: BasePart)
 	local sound = Instance.new("Sound")
-	sound.SoundId = Config.Sounds.Block
+	sound.SoundId = Sounds.Id("Block")
 	sound.Volume = 0.6
 	sound.PlaybackSpeed = 0.8 + math.random() * 0.4
 	sound.RollOffMaxDistance = 200

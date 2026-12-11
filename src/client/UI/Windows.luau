@@ -267,7 +267,7 @@ local function renderInventory()
 			end })
 		else
 			local toBooth = Theme.Button({ Text = "🏪 На прилавок", Size = UDim2.new(1, -14, 0, 30), Position = UDim2.fromOffset(7, 166), MaxTextSize = 14, ZIndex = 22, Parent = f, OnClick = function()
-				App.Open("Booth", egg.EggId)
+				App.Open("Sell", { EggId = egg.EggId })
 			end })
 			if not taggedBooth then
 				taggedBooth = true
@@ -298,32 +298,23 @@ end
 -- =====================================================================
 -- ПРИЛАВОК
 -- =====================================================================
-local rowState: { [string]: { EggId: string?, ItemType: string, IdText: string } } = {}
-local fetchedItems: { any } = {}
-local focusedSlot = "1"
-local boothHelpOpen = false
-
 local function slotKeys(): { string }
 	return { "1", "2", "3", "4", "5", "P" }
 end
 
-local function eligibleEggs(state: any, key: string): { any }
+local function isSpecial(egg: any): boolean
+	return egg.Rarity == "Deathbed" or egg.Rarity == "Apex"
+end
+
+local function sellableEggs(state: any): { any }
 	local listed = listedEggIds(state)
 	local out = {}
 	for _, egg in state.Inventory do
-		if not egg.Purchased then
-			local special = egg.Rarity == "Deathbed" or egg.Rarity == "Apex"
-			if key ~= "P" or special then
-				table.insert(out, egg)
-			end
+		if not egg.Purchased and not listed[egg.EggId] then
+			table.insert(out, egg)
 		end
 	end
 	table.sort(out, function(a, b)
-		local la = listed[a.EggId] ~= nil and listed[a.EggId] ~= key
-		local lb = listed[b.EggId] ~= nil and listed[b.EggId] ~= key
-		if la ~= lb then
-			return not la
-		end
 		return a.MinPrice > b.MinPrice
 	end)
 	return out
@@ -341,52 +332,26 @@ local function findEgg(state: any, eggId: string?): any
 	return nil
 end
 
-local function fieldCaption(parent: Instance, text: string, x: number, width: number)
-	Theme.Label({
-		Text = text,
-		Font = Theme.FontBold,
-		TextColor3 = C.Muted,
-		Size = UDim2.fromOffset(width, 14),
-		Position = UDim2.fromOffset(x, 44),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		MaxTextSize = 12,
-		ZIndex = 22,
-		Parent = parent,
-	})
-end
+-- Состояние мастера продажи
+local sell = {
+	Slot = nil :: string?,
+	EggId = nil :: string?,
+	Items = nil :: { any }?,
+	Fetching = false,
+	FetchMessage = nil :: string?,
+	LinkText = "",
+	GuideOpen = false,
+}
 
-local function renderBooth(preselectEggId: string?)
+-- =====================================================================
+-- ПРИЛАВОК: обзор слотов
+-- =====================================================================
+local function renderBooth()
 	local w = windows.Booth
 	local state = App.State
 	if not state then
 		return
 	end
-	if UserInputService:GetFocusedTextBox() then
-		return
-	end
-	local keys = slotKeys()
-
-	if preselectEggId then
-		local target: string? = nil
-		local egg = findEgg(state, preselectEggId)
-		local special = egg and (egg.Rarity == "Deathbed" or egg.Rarity == "Apex")
-		if special and not state.Listings.P then
-			target = "P"
-		else
-			for i = 1, state.BoothSlots do
-				if not state.Listings[tostring(i)] then
-					target = tostring(i)
-					break
-				end
-			end
-		end
-		target = target or "1"
-		local t = target :: string
-		rowState[t] = rowState[t] or { ItemType = "GamePass", IdText = "" }
-		rowState[t].EggId = preselectEggId
-		focusedSlot = t
-	end
-
 	clear(w.Content)
 	local scroll = Theme.Scroll(w.Content)
 	Theme.List(scroll, 8)
@@ -396,272 +361,391 @@ local function renderBooth(preselectEggId: string?)
 		return order
 	end
 
-	-- Пояснение + кнопка справки
-	local info = card(scroll, 64, nextOrder(), C.Gold)
-	Theme.Label({ Text = "🏷", Size = UDim2.fromOffset(30, 30), Position = UDim2.new(0, 10, 0.5, -15), ZIndex = 22, Parent = info })
+	local info = card(scroll, 70, nextOrder(), C.Gold)
+	Theme.Label({ Text = "🏪", Size = UDim2.fromOffset(34, 34), Position = UDim2.new(0, 12, 0.5, -17), ZIndex = 22, Parent = info })
 	Theme.Label({
-		Text = "Яйцо продаётся через <b>ваш Gamepass или футболку</b>. Покупатель платит Robux вам, а пирамида растёт. Roblox удерживает <b>30% комиссии</b>, продажи не гарантированы.",
-		Size = UDim2.new(1, -230, 1, -12),
-		Position = UDim2.fromOffset(46, 6),
+		Text = "Здесь ваша витрина. Нажмите <b>«Выставить яйцо»</b> у свободного слота — игра проведёт по шагам. Когда другой игрок купит яйцо, пирамида вырастет. Roblox удерживает 30% комиссии, продажи не гарантированы.",
+		Size = UDim2.new(1, -70, 1, -12),
+		Position = UDim2.fromOffset(56, 6),
 		TextXAlignment = Enum.TextXAlignment.Left,
-		MaxTextSize = 14,
+		MaxTextSize = 15,
 		ZIndex = 22,
 		Parent = info,
 	})
-	Theme.Button({
-		Text = boothHelpOpen and "Скрыть справку" or "❓ Как создать товар",
-		Color = C.Purple,
-		Size = UDim2.fromOffset(170, 38),
-		Position = UDim2.new(1, -180, 0.5, -19),
-		MaxTextSize = 14,
-		ZIndex = 22,
-		Parent = info,
-		OnClick = function()
-			boothHelpOpen = not boothHelpOpen
-			renderBooth(nil)
-		end,
-	})
-	if boothHelpOpen then
-		local help = card(scroll, 150, nextOrder(), C.Purple)
-		Theme.Label({
-			Text = table.concat({
-				"<b>1.</b> Откройте <b>create.roblox.com</b> → «Creations» → любая ваша игра → «Monetization» → «Passes».",
-				"<b>2.</b> Создайте пропуск, включите «Item for Sale» и задайте цену <b>не ниже минимума яйца</b> (видно в рюкзаке).",
-				"<b>3.</b> Скопируйте числовой ID пропуска (он в адресе страницы) и вставьте в поле «ID товара».",
-				"Вместо пропуска можно продать свою <b>футболку</b> (T-Shirt). Каждый товар покупается один раз, поэтому заведите несколько.",
-				state.IsStudio and "<font color=\"#FFC846\">В Studio для проверки впишите в поле ID слово test.</font>" or "",
-			}, "\n"),
-			Size = UDim2.new(1, -24, 1, -14),
-			Position = UDim2.fromOffset(12, 7),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			MaxTextSize = 14,
-			ZIndex = 22,
-			Parent = help,
-		})
-	end
-
-	if state.AutoFetch then
-		local fetchRow = Theme.New("Frame", { Size = UDim2.new(1, -8, 0, 40), BackgroundTransparency = 1, LayoutOrder = nextOrder(), ZIndex = 21, Parent = scroll })
-		Theme.Button({ Text = "🔄 Подтянуть мои товары", Size = UDim2.fromOffset(220, 36), ZIndex = 22, MaxTextSize = 15, Parent = fetchRow, OnClick = function()
-			local ok, data = act("AutoFetchItems")
-			if ok and type(data) == "table" then
-				fetchedItems = data
-				renderBooth(nil)
-			end
-		end })
-		local chipsFrame = Theme.New("ScrollingFrame", {
-			Size = UDim2.new(1, -230, 1, 0),
-			Position = UDim2.fromOffset(230, 0),
-			BackgroundTransparency = 1,
-			ScrollBarThickness = 4,
-			CanvasSize = UDim2.new(),
-			AutomaticCanvasSize = Enum.AutomaticSize.X,
-			ScrollingDirection = Enum.ScrollingDirection.X,
-			ZIndex = 22,
-			Parent = fetchRow,
-		})
-		Theme.List(chipsFrame, 6, true, Enum.HorizontalAlignment.Left)
-		for _, item in fetchedItems do
-			Theme.Button({
-				Text = string.format("%s · R$ %d", item.Type == "GamePass" and "Пропуск" or "Футболка", item.Price),
-				Color = C.PanelLight,
-				Size = UDim2.fromOffset(140, 32),
-				MaxTextSize = 13,
-				ZIndex = 23,
-				Parent = chipsFrame,
-				OnClick = function()
-					local rs: any = rowState[focusedSlot] or { ItemType = "GamePass", IdText = "" }
-					rs.ItemType = item.Type
-					rs.IdText = tostring(item.Id)
-					rowState[focusedSlot] = rs
-					renderBooth(nil)
-				end,
-			})
-		end
-	end
 
 	local taggedRow = false
-	for _, key in keys do
+	for _, key in slotKeys() do
 		local numeric = tonumber(key)
 		local locked = numeric ~= nil and numeric > state.BoothSlots
 		local listing = state.Listings[key]
-		local rs = rowState[key]
-		if not rs then
-			rs = { ItemType = "GamePass", IdText = "" }
-			rowState[key] = rs
-		end
-		local current = rs :: { EggId: string?, ItemType: string, IdText: string }
-		if listing and not current.EggId then
-			current.EggId = listing.EggId
-			current.ItemType = listing.ItemType
-			current.IdText = listing.ItemId > 0 and tostring(listing.ItemId) or "test"
-		end
-
-		local accent: Color3? = nil
-		if listing then
-			accent = C.Green
-		elseif focusedSlot == key and not locked then
-			accent = C.Gold
-		end
-		local row = card(scroll, locked and 50 or 104, nextOrder(), accent)
+		local row = card(scroll, 64, nextOrder(), listing and C.Green or nil)
 		if locked then
 			row.BackgroundTransparency = 0.4
 		end
-		if not taggedRow and not locked and key ~= "P" then
-			taggedRow = true
-			tag(row, "Tut_BoothRow")
-		end
-		Theme.IconBadge(row, key == "P" and "🏺" or key, 30, key == "P" and C.Gold or C.PanelLight, { Position = UDim2.fromOffset(10, 9), ZIndex = 22 })
-		Theme.Label({
-			Text = key == "P" and "Пьедестал" or ("Слот " .. key),
-			Font = Theme.FontBlack,
-			TextColor3 = key == "P" and C.Gold or C.Text,
-			Size = UDim2.fromOffset(110, 26),
-			Position = UDim2.fromOffset(48, 11),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			MaxTextSize = 17,
-			ZIndex = 22,
-			Parent = row,
-		})
-		local statusText: string
+		Theme.IconBadge(row, key == "P" and "🏺" or key, 40, key == "P" and C.Gold or (listing and C.Green or C.PanelLight), { Position = UDim2.fromOffset(12, 12), ZIndex = 22 })
+		local title: string
+		local sub: string
 		if locked then
-			statusText = "🔒 Откроется с пропуском «VIP-прилавок»"
+			title = "Слот " .. key .. " закрыт"
+			sub = "🔒 Откроется с пропуском «VIP-прилавок» в Магазине"
 		elseif listing then
 			local egg = findEgg(state, listing.EggId)
-			statusText = string.format("✔ В продаже: %s · R$ %d%s", egg and egg.DisplayName or "яйцо", listing.Price, listing.Test and " (тест Studio)" or "")
+			title = string.format("%s · R$ %d", egg and egg.DisplayName or "Яйцо", listing.Price)
+			sub = listing.Test and "✔ На витрине (тестовая продажа Studio)" or "✔ На витрине — ждёт покупателя"
+		elseif key == "P" then
+			title = "Пьедестал"
+			sub = "Для особых яиц: Предсмертного и Вершины"
 		else
-			statusText = key == "P" and "Только для Предсмертного яйца и яиц Вершины" or "Пусто — заполните 3 шага ниже"
+			title = "Слот " .. key .. " свободен"
+			sub = "Поставьте сюда яйцо из рюкзака"
 		end
-		Theme.Label({ Text = statusText, Font = listing and Theme.FontBold or Theme.Font, TextColor3 = listing and C.Green or C.Muted, Size = UDim2.new(1, -176, 0, 22), Position = UDim2.fromOffset(164, 13), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = row })
-
+		Theme.Label({ Text = title, Font = Theme.FontBold, TextColor3 = listing and C.Green or C.Text, Size = UDim2.new(1, -250, 0, 22), Position = UDim2.fromOffset(64, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = row })
+		Theme.Label({ Text = sub, TextColor3 = C.Muted, Size = UDim2.new(1, -250, 0, 18), Position = UDim2.fromOffset(64, 34), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 13, ZIndex = 22, Parent = row })
 		if not locked then
-			local eggs = eligibleEggs(state, key)
-			local selected = findEgg(state, current.EggId)
-			local pickText = selected and selected.DisplayName or (#eggs > 0 and "Выбрать яйцо ▸" or "Нет подходящих яиц")
-			fieldCaption(row, "1 · ЯЙЦО", 10, 200)
-			Theme.Button({
-				Text = pickText,
-				Color = C.PanelLight,
-				Size = UDim2.fromOffset(204, 38),
-				Position = UDim2.fromOffset(10, 58),
-				MaxTextSize = 13,
-				ZIndex = 22,
-				Tooltip = "Нажимайте, чтобы перебирать подходящие яйца из рюкзака.",
-				Parent = row,
-				OnClick = function()
-					focusedSlot = key
-					if #eggs == 0 then
-						App.Toast("Нет подходящих яиц: соберите их в гнезде", "warn")
-						return
-					end
-					local index = 0
-					for i, e in eggs do
-						if e.EggId == current.EggId then
-							index = i
-						end
-					end
-					current.EggId = eggs[(index % #eggs) + 1].EggId
-					renderBooth(nil)
-				end,
-			})
-
-			local isRoyalty = selected and selected.IsRoyalty
-			fieldCaption(row, "2 · ТИП ТОВАРА", 222, 110)
-			local typeButton = Theme.Button({
-				Text = current.ItemType == "GamePass" and "🎫 Пропуск" or "👕 Футболка",
-				Color = current.ItemType == "GamePass" and C.Purple or C.Cold,
-				Size = UDim2.fromOffset(110, 38),
-				Position = UDim2.fromOffset(222, 58),
-				MaxTextSize = 14,
-				ZIndex = 22,
-				Tooltip = "Gamepass или футболка (T-Shirt), созданные вами.",
-				Parent = row,
-				OnClick = function()
-					focusedSlot = key
-					current.ItemType = current.ItemType == "GamePass" and "TShirt" or "GamePass"
-					renderBooth(nil)
-				end,
-			})
-			fieldCaption(row, "3 · ID ТОВАРА", 340, 160)
-			local idBox = Theme.New("TextBox", {
-				Text = isRoyalty and "товар предка" or current.IdText,
-				PlaceholderText = "например 123456",
-				ClearTextOnFocus = false,
-				Font = Theme.Font,
-				TextScaled = true,
-				TextColor3 = C.Text,
-				PlaceholderColor3 = Color3.fromRGB(130, 122, 150),
-				BackgroundColor3 = Color3.fromRGB(18, 15, 26),
-				Size = UDim2.fromOffset(160, 38),
-				Position = UDim2.fromOffset(340, 58),
-				ZIndex = 22,
-				TextEditable = not isRoyalty,
-				Parent = row,
-			})
-			Theme.Corner(idBox, 8)
-			local boxStroke = Theme.Stroke(idBox, C.Stroke, 1.5, 0.3)
-			Theme.New("UITextSizeConstraint", { MaxTextSize = 16, Parent = idBox })
-			Theme.Padding(idBox, 7)
-			idBox.Focused:Connect(function()
-				focusedSlot = key
-				boxStroke.Color = C.Gold
-				boxStroke.Transparency = 0
-			end)
-			idBox.FocusLost:Connect(function()
-				boxStroke.Color = C.Stroke
-				boxStroke.Transparency = 0.3
-			end)
-			idBox:GetPropertyChangedSignal("Text"):Connect(function()
-				if not isRoyalty then
-					current.IdText = (idBox.Text:gsub("%s", ""))
-				end
-			end)
-			if isRoyalty then
-				Theme.SetEnabled(typeButton, false)
-			end
-
-			Theme.Button({
-				Text = listing and "Обновить" or "Выставить",
-				Color = C.Green,
-				Size = UDim2.fromOffset(listing and 104 or 190, 38),
-				Position = UDim2.fromOffset(508, 58),
-				MaxTextSize = 15,
-				ZIndex = 22,
-				Parent = row,
-				OnClick = function()
-					if not current.EggId then
-						App.Toast("Сначала выберите яйцо (шаг 1)", "warn")
-						return
-					end
-					local ok = act("SetListing", {
-						Slot = key,
-						EggId = current.EggId,
-						ItemType = current.ItemType,
-						ItemId = current.IdText,
-					})
-					if ok then
-						renderBooth(nil)
-					end
-				end,
-			})
 			if listing then
 				Theme.Button({
-					Text = "Снять",
+					Text = "Снять с витрины",
 					Color = C.Red,
-					Size = UDim2.fromOffset(78, 38),
-					Position = UDim2.fromOffset(620, 58),
-					MaxTextSize = 14,
+					Size = UDim2.fromOffset(170, 40),
+					Position = UDim2.new(1, -182, 0.5, -20),
+					MaxTextSize = 15,
 					ZIndex = 22,
 					Parent = row,
 					OnClick = function()
-						current.EggId = nil
 						act("RemoveListing", key)
-						renderBooth(nil)
 					end,
 				})
+			else
+				local b = Theme.Button({
+					Text = "＋ Выставить яйцо",
+					Color = C.Green,
+					Size = UDim2.fromOffset(170, 40),
+					Position = UDim2.new(1, -182, 0.5, -20),
+					MaxTextSize = 15,
+					ZIndex = 22,
+					Parent = row,
+					OnClick = function()
+						(Windows :: any).Open("Sell", { Slot = key })
+					end,
+				})
+				if not taggedRow and key ~= "P" then
+					taggedRow = true
+					tag(b, "Tut_BoothAdd")
+				end
 			end
 		end
+	end
+end
+
+-- =====================================================================
+-- МАСТЕР ПРОДАЖИ: яйцо → товар → готово
+-- =====================================================================
+local renderSell: () -> ()
+
+local function fetchItems()
+	if sell.Fetching then
+		return
+	end
+	sell.Fetching = true
+	sell.FetchMessage = nil
+	renderSell()
+	task.spawn(function()
+		local ok, msg, data = App.Action("AutoFetchItems")
+		sell.Fetching = false
+		if ok and type(data) == "table" then
+			sell.Items = data
+			sell.FetchMessage = nil
+		else
+			sell.Items = {}
+			sell.FetchMessage = msg
+		end
+		if windows.Sell.IsOpen() then
+			renderSell()
+		end
+	end)
+end
+
+local function finishListing(ok: boolean, msg: string?)
+	if ok then
+		Theme.PlaySound("Sale", 0.6)
+		App.Toast(msg or "Яйцо на витрине!", "success")
+		sell.EggId = nil
+		sell.Slot = nil
+		sell.LinkText = ""
+		(Windows :: any).Open("Booth")
+	elseif msg then
+		Theme.PlaySound("Error", 0.5)
+		App.Toast(msg, "warn")
+	end
+end
+
+local function quickList(payload: any)
+	payload.EggId = sell.EggId
+	payload.Slot = sell.Slot
+	local ok, msg = App.Action("QuickList", payload)
+	finishListing(ok, msg)
+end
+
+local function stepHeader(parent: Instance, number: string, text: string, order: number)
+	local holder = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 34), LayoutOrder = order, ZIndex = 21, Parent = parent })
+	Theme.IconBadge(holder, number, 30, C.Gold, { Position = UDim2.fromOffset(0, 2), ZIndex = 22 })
+	Theme.Label({ Text = text, Font = Theme.FontBlack, TextColor3 = C.Gold, Size = UDim2.new(1, -40, 0, 26), Position = UDim2.fromOffset(40, 4), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 19, ZIndex = 22, Parent = holder })
+end
+
+renderSell = function()
+	local w = windows.Sell
+	local state = App.State
+	if not state then
+		return
+	end
+	if UserInputService:GetFocusedTextBox() then
+		return
+	end
+	clear(w.Content)
+	local scroll = Theme.Scroll(w.Content)
+	Theme.List(scroll, 8)
+	local order = 0
+	local function nextOrder(): number
+		order += 1
+		return order
+	end
+
+	local egg = findEgg(state, sell.EggId)
+	if egg and (egg.Purchased or listedEggIds(state)[egg.EggId]) then
+		egg = nil
+		sell.EggId = nil
+	end
+
+	-- ШАГ 1: яйцо
+	stepHeader(scroll, "1", "Какое яйцо продать?", nextOrder())
+	if egg then
+		local c = card(scroll, 70, nextOrder(), C.Gold)
+		local icon = Theme.EggIcon(c, egg.Rarity, UDim2.fromOffset(38, 50), egg.IsRoyalty)
+		icon.Position = UDim2.fromOffset(16, 10)
+		Theme.Label({ Text = egg.DisplayName, Font = Theme.FontBold, Size = UDim2.new(1, -220, 0, 24), Position = UDim2.fromOffset(68, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = c })
+		Theme.Label({ Text = string.format("Минимальная цена: <b>%d R$</b>", egg.MinPrice), TextColor3 = C.Muted, Size = UDim2.new(1, -220, 0, 20), Position = UDim2.fromOffset(68, 36), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
+		Theme.Button({ Text = "Сменить", Color = C.PanelLight, Size = UDim2.fromOffset(120, 36), Position = UDim2.new(1, -132, 0.5, -18), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
+			sell.EggId = nil
+			renderSell()
+		end })
+	else
+		local eggs = sellableEggs(state)
+		if sell.Slot == "P" then
+			local special = {}
+			for _, e in eggs do
+				if isSpecial(e) then
+					table.insert(special, e)
+				end
+			end
+			eggs = special
+		end
+		if #eggs == 0 then
+			hint(scroll, "Нет яиц для продажи. Соберите яйца в Гнезде династии на своём участке (подойдите и нажмите E).", nextOrder(), 46)
+		else
+			local grid = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = nextOrder(), ZIndex = 21, Parent = scroll })
+			Theme.New("UIGridLayout", { CellSize = UDim2.fromOffset(150, 120), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
+			for i, e in eggs do
+				if i > 12 then
+					break
+				end
+				local b = Theme.New("TextButton", { Text = "", AutoButtonColor = true, BackgroundColor3 = C.Panel, LayoutOrder = i, ZIndex = 22, Parent = grid }) :: TextButton
+				Theme.Corner(b, 12)
+				Theme.Stroke(b, e.IsRoyalty and C.Gold or C.Stroke, 1.5, 0.3)
+				local icon = Theme.EggIcon(b, e.Rarity, UDim2.fromOffset(34, 44), e.IsRoyalty)
+				icon.AnchorPoint = Vector2.new(0.5, 0)
+				icon.Position = UDim2.new(0.5, 0, 0, 8)
+				Theme.Label({ Text = e.DisplayName, Font = Theme.FontBold, Size = UDim2.new(1, -10, 0, 34), Position = UDim2.fromOffset(5, 56), MaxTextSize = 13, ZIndex = 23, Parent = b })
+				Theme.Label({ Text = string.format("от %d R$", e.MinPrice), TextColor3 = C.Gold, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 94), MaxTextSize = 13, ZIndex = 23, Parent = b })
+				b.Activated:Connect(function()
+					Theme.Click()
+					sell.EggId = e.EggId
+					renderSell()
+				end)
+			end
+		end
+		return
+	end
+
+	-- ШАГ 2: чем продавать
+	stepHeader(scroll, "2", "Выберите товар, через который купят яйцо", nextOrder())
+	local options = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = nextOrder(), ZIndex = 21, Parent = scroll })
+	Theme.List(options, 8)
+	tag(options, "Tut_SellOptions")
+	local oOrder = 0
+	local function oNext(): number
+		oOrder += 1
+		return oOrder
+	end
+
+	if egg.IsRoyalty then
+		local c = card(options, 70, oNext(), C.Gold)
+		Theme.Label({ Text = "Яйцо Роялти продаётся через товар создателя рода — ничего вводить не нужно.", Size = UDim2.new(1, -200, 1, -12), Position = UDim2.fromOffset(14, 6), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 15, ZIndex = 22, Parent = c })
+		Theme.Button({ Text = "Выставить", Color = C.Green, Size = UDim2.fromOffset(160, 42), Position = UDim2.new(1, -172, 0.5, -21), ZIndex = 22, Parent = c, OnClick = function()
+			quickList({ ItemId = "royalty" })
+		end })
+		return
+	end
+
+	if state.IsStudio then
+		local c = card(options, 74, oNext(), C.Purple)
+		Theme.IconBadge(c, "🧪", 46, C.Purple, { Position = UDim2.fromOffset(12, 14), ZIndex = 22 })
+		Theme.Label({ Text = "<b>Тест в Studio</b>", TextColor3 = C.Text, Size = UDim2.new(1, -260, 0, 22), Position = UDim2.fromOffset(70, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = c })
+		Theme.Label({ Text = "Выставить без настоящего пропуска, чтобы проверить игру. Робуксы не тратятся.", TextColor3 = C.Muted, Size = UDim2.new(1, -260, 0, 34), Position = UDim2.fromOffset(70, 34), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, MaxTextSize = 13, ZIndex = 22, Parent = c })
+		Theme.Button({ Text = "🧪 Выставить тестово", Color = C.Purple, Size = UDim2.fromOffset(180, 44), Position = UDim2.new(1, -192, 0.5, -22), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
+			quickList({ Test = true })
+		end })
+	end
+
+	-- Свои товары, найденные автоматически
+	local itemsCard = card(options, 0, oNext())
+	itemsCard.AutomaticSize = Enum.AutomaticSize.Y
+	Theme.New("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = itemsCard })
+	Theme.List(itemsCard, 6).HorizontalAlignment = Enum.HorizontalAlignment.Left
+	local headRow = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 0, ZIndex = 22, Parent = itemsCard })
+	Theme.Label({ Text = "🎫 <b>Ваши пропуска и футболки</b>", Size = UDim2.new(1, -140, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = headRow })
+	Theme.Button({ Text = "🔄 Найти", Color = C.PanelLight, Size = UDim2.fromOffset(120, 32), Position = UDim2.new(1, -120, 0, 1), MaxTextSize = 14, ZIndex = 23, Parent = headRow, OnClick = fetchItems })
+	local hasItems = false
+	if sell.Fetching then
+		Theme.Label({ Text = "⏳ Ищем ваши товары…", TextColor3 = C.Muted, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 1, TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 15, ZIndex = 22, Parent = itemsCard })
+	elseif sell.Items and #sell.Items > 0 then
+		local used: { [string]: boolean } = {}
+		for _, l in state.Listings do
+			used[tostring(l.ItemType) .. tostring(l.ItemId)] = true
+		end
+		for i, item in sell.Items do
+			local row = Theme.New("Frame", { BackgroundColor3 = C.PanelLight, BackgroundTransparency = 0.3, Size = UDim2.new(1, 0, 0, 44), LayoutOrder = i, ZIndex = 22, Parent = itemsCard })
+			Theme.Corner(row, 10)
+			local enough = item.Price >= egg.MinPrice
+			local isUsed = used[item.Type .. tostring(item.Id)]
+			Theme.Label({
+				Text = string.format("%s <b>%s</b> · R$ %d", item.Type == "GamePass" and "🎫" or "👕", tostring(item.Name), item.Price),
+				Size = UDim2.new(1, -170, 1, -8),
+				Position = UDim2.fromOffset(10, 4),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				MaxTextSize = 15,
+				ZIndex = 23,
+				Parent = row,
+			})
+			local b = Theme.Button({
+				Text = isUsed and "Уже на витрине" or (enough and "Выставить" or string.format("Нужно от %d R$", egg.MinPrice)),
+				Color = enough and not isUsed and C.Green or C.PanelLight,
+				Size = UDim2.fromOffset(150, 34),
+				Position = UDim2.new(1, -156, 0.5, -17),
+				MaxTextSize = 14,
+				ZIndex = 23,
+				Parent = row,
+				OnClick = function()
+					quickList({ ItemId = tostring(item.Id), ItemType = item.Type })
+				end,
+			})
+			if not enough or isUsed then
+				Theme.SetEnabled(b, false)
+			else
+				hasItems = true
+			end
+		end
+	else
+		Theme.Label({
+			Text = sell.FetchMessage or "Нажмите «Найти», чтобы игра поискала ваши товары.",
+			TextColor3 = C.Muted,
+			Size = UDim2.new(1, 0, 0, 36),
+			LayoutOrder = 1,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			MaxTextSize = 14,
+			ZIndex = 22,
+			Parent = itemsCard,
+		})
+	end
+
+	-- Ссылка вручную
+	local linkCard = card(options, 92, oNext())
+	Theme.Label({ Text = "🔗 <b>Или вставьте ссылку на свой пропуск / футболку</b>", Size = UDim2.new(1, -24, 0, 24), Position = UDim2.fromOffset(12, 8), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = linkCard })
+	local box = Theme.New("TextBox", {
+		Text = sell.LinkText,
+		PlaceholderText = "например: roblox.com/game-pass/123456789",
+		ClearTextOnFocus = false,
+		Font = Theme.Font,
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = C.Text,
+		PlaceholderColor3 = Color3.fromRGB(130, 122, 150),
+		BackgroundColor3 = Color3.fromRGB(18, 15, 26),
+		Size = UDim2.new(1, -190, 0, 42),
+		Position = UDim2.fromOffset(12, 40),
+		ZIndex = 22,
+		Parent = linkCard,
+	}) :: TextBox
+	Theme.Corner(box, 8)
+	local boxStroke = Theme.Stroke(box, C.Stroke, 1.5, 0.3)
+	Theme.New("UITextSizeConstraint", { MaxTextSize = 16, Parent = box })
+	Theme.Padding(box, 9)
+	box.Focused:Connect(function()
+		boxStroke.Color = C.Gold
+		boxStroke.Transparency = 0
+	end)
+	box.FocusLost:Connect(function()
+		boxStroke.Color = C.Stroke
+		boxStroke.Transparency = 0.3
+	end)
+	box:GetPropertyChangedSignal("Text"):Connect(function()
+		sell.LinkText = box.Text
+	end)
+	Theme.Button({ Text = "Выставить", Color = C.Green, Size = UDim2.fromOffset(160, 42), Position = UDim2.new(1, -172, 0, 40), ZIndex = 22, Parent = linkCard, OnClick = function()
+		local text = sell.LinkText:gsub("^%s+", ""):gsub("%s+$", "")
+		if text == "" then
+			App.Toast("Вставьте ссылку на пропуск или футболку", "warn")
+			return
+		end
+		quickList({ ItemId = text, ItemType = "Auto" })
+	end })
+
+	-- Инструкция
+	local guideOpen = sell.GuideOpen or not hasItems
+	local guideHead = card(options, 50, oNext(), C.Purple)
+	Theme.Label({ Text = "❓ <b>Нет пропуска? Создайте за 2 минуты</b>", Size = UDim2.new(1, -170, 1, -10), Position = UDim2.fromOffset(12, 5), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = guideHead })
+	Theme.Button({ Text = guideOpen and "Скрыть" or "Показать", Color = C.Purple, Size = UDim2.fromOffset(130, 34), Position = UDim2.new(1, -142, 0.5, -17), MaxTextSize = 14, ZIndex = 22, Parent = guideHead, OnClick = function()
+		sell.GuideOpen = not guideOpen
+		renderSell()
+	end })
+	if guideOpen then
+		local steps = {
+			{ "🌐", "Откройте в браузере сайт <b>create.roblox.com</b> и войдите в свой аккаунт." },
+			{ "🎮", "Нажмите <b>Creations</b> и выберите любую свою игру (можно пустую, созданную кнопкой «Create Experience»)." },
+			{ "🎫", "Слева откройте <b>Monetization → Passes</b> и нажмите <b>Create a Pass</b>. Загрузите любую картинку, придумайте название и нажмите <b>Create Pass</b>." },
+			{ "💰", string.format("Откройте созданный пропуск → <b>Sales</b>. Включите <b>Item for Sale</b>, поставьте цену <b>не меньше %d R$</b> и нажмите <b>Save</b>.", egg.MinPrice) },
+			{ "🔗", "Вернитесь в игру и нажмите <b>«Найти»</b> — пропуск появится в списке выше. Или скопируйте адрес страницы пропуска из браузера и вставьте в поле ссылки." },
+		}
+		for i, st in steps do
+			local c = card(options, 58, oNext())
+			Theme.IconBadge(c, tostring(i), 28, C.Gold, { Position = UDim2.fromOffset(10, 15), ZIndex = 22 })
+			Theme.Label({ Text = st[1], Size = UDim2.fromOffset(28, 28), Position = UDim2.fromOffset(44, 15), ZIndex = 22, Parent = c })
+			Theme.Label({ Text = st[2], Size = UDim2.new(1, -96, 1, -10), Position = UDim2.fromOffset(80, 5), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
+		end
+		-- Адрес сайта, который можно выделить и скопировать
+		local urlCard = card(options, 50, oNext())
+		Theme.Label({ Text = "Адрес:", TextColor3 = C.Muted, Size = UDim2.fromOffset(70, 30), Position = UDim2.fromOffset(12, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = urlCard })
+		local urlBox = Theme.New("TextBox", {
+			Text = "https://create.roblox.com/dashboard/creations",
+			ClearTextOnFocus = false,
+			TextEditable = false,
+			Font = Theme.FontBold,
+			TextScaled = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = C.Gold,
+			BackgroundColor3 = Color3.fromRGB(18, 15, 26),
+			Size = UDim2.new(1, -96, 0, 32),
+			Position = UDim2.fromOffset(84, 9),
+			ZIndex = 22,
+			Parent = urlCard,
+		}) :: TextBox
+		Theme.Corner(urlBox, 8)
+		Theme.Padding(urlBox, 7)
+		Theme.New("UITextSizeConstraint", { MaxTextSize = 15, Parent = urlBox })
+		urlBox.Focused:Connect(function()
+			urlBox.SelectionStart = 1
+			urlBox.CursorPosition = #urlBox.Text + 1
+		end)
+		hint(options, "Каждый пропуск покупается одним игроком только один раз, поэтому для каждого яйца нужен свой пропуск. Roblox удерживает 30% комиссии, деньги приходят в Pending.", oNext(), 46)
 	end
 end
 
@@ -1093,6 +1177,7 @@ function Windows.Init(app: any, gui: ScreenGui)
 
 	windows.Inventory = Theme.Window(container, "Inventory", "Рюкзак яиц", Vector2.new(730, 540), nil, "🥚")
 	windows.Booth = Theme.Window(container, "Booth", "Мой прилавок", Vector2.new(760, 580), nil, "🏪")
+	windows.Sell = Theme.Window(container, "Sell", "Выставить яйцо", Vector2.new(720, 600), nil, "🏷")
 	windows.Dynasty = Theme.Window(container, "Dynasty", "Зал Династии", Vector2.new(720, 560), nil, "👑")
 	windows.Shop = Theme.Window(container, "Shop", "Магазин", Vector2.new(660, 580), nil, "✨")
 	windows.Letter = Theme.Window(container, "Letter", "Письмо счастья", Vector2.new(580, 500), "parchment", "📜")
@@ -1100,8 +1185,20 @@ function Windows.Init(app: any, gui: ScreenGui)
 	renderers.Inventory = function()
 		renderInventory()
 	end
-	renderers.Booth = function(arg)
-		renderBooth(arg)
+	renderers.Booth = function()
+		renderBooth()
+	end
+	renderers.Sell = function(arg)
+		if type(arg) == "table" then
+			sell.Slot = arg.Slot
+			if arg.EggId then
+				sell.EggId = arg.EggId
+			end
+			if not sell.Items then
+				task.defer(fetchItems)
+			end
+		end
+		renderSell()
 	end
 	renderers.Dynasty = function()
 		renderDynasty()

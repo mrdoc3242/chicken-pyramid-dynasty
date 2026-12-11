@@ -14,6 +14,8 @@ local Hud = require(Client.UI.Hud)
 local Windows = require(Client.UI.Windows)
 local Tutorial = require(Client.UI.Tutorial)
 local Effects = require(Client.Effects)
+local Music = require(Client.Music)
+local Sounds = require(ReplicatedStorage.Shared.Sounds)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
@@ -114,6 +116,8 @@ Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
 	end
 end)
 
+App.Music = Music
+
 function App.StartTutorial(fromHelp: boolean?)
 	Windows.CloseAll()
 	Tutorial.Start(fromHelp)
@@ -123,6 +127,8 @@ Hud.Init(App, gui)
 Windows.Init(App, gui)
 Tutorial.Init(App, Hud, Windows, overlay, overlayScale)
 Effects.Init(App, Hud, gui)
+Sounds.InitClient()
+Music.Init()
 
 -- ---------------------------------------------------------------------
 -- Сетевые события

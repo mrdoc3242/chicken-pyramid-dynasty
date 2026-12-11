@@ -347,44 +347,122 @@ local function collectIds(node: any, out: { number }, depth: number)
 	end
 end
 
+local function httpJson(url: string): any
+	local ok, body = pcall(function()
+		return HttpService:GetAsync(url)
+	end)
+	if not ok then
+		return nil
+	end
+	local decodedOk, decoded = pcall(function()
+		return HttpService:JSONDecode(body)
+	end)
+	return decodedOk and decoded or nil
+end
+
+-- Ищет собственные Gamepass и футболки игрока (нужен Allow HTTP Requests).
 function BoothService.AutoFetch(session: any): (boolean, any)
 	if not Config.AutoFetch.Enabled then
-		return false, "Автоподтягивание отключено — введите ID вручную."
+		return false, "Поиск товаров отключён в настройках."
 	end
-	local results = {}
-	for _, pair in { { "GamePass", Config.AutoFetch.GamePassUrl }, { "TShirt", Config.AutoFetch.TShirtUrl } } do
-		local itemType, urlTemplate = pair[1], pair[2]
-		local ok, body = pcall(function()
-			return HttpService:GetAsync(string.format(urlTemplate, session.UserId))
-		end)
-		if ok then
-			local decodedOk, decoded = pcall(function()
-				return HttpService:JSONDecode(body)
-			end)
-			if decodedOk then
-				local ids = {}
-				collectIds(decoded, ids, 0)
-				for i, id in ids do
-					if i > Config.AutoFetch.MaxResults then
-						break
-					end
-					local valid, price, name = BoothService.ValidateItem(itemType, id, session.UserId, 0)
-					if valid then
-						table.insert(results, { Id = id, Type = itemType, Price = price, Name = name })
+	local candidates: { { Id: number, Type: string } } = {}
+	local seen: { [string]: boolean } = {}
+	local function add(itemType: string, id: number)
+		local key = itemType .. id
+		if not seen[key] then
+			seen[key] = true
+			table.insert(candidates, { Id = id, Type = itemType })
+		end
+	end
+	local httpWorked = false
+
+	local passes = httpJson(string.format(Config.AutoFetch.GamePassUrl, session.UserId))
+	if passes then
+		httpWorked = true
+		local ids = {}
+		collectIds(passes, ids, 0)
+		for _, id in ids do
+			add("GamePass", id)
+		end
+	end
+	-- Запасной путь: публичные игры игрока → их пропуска.
+	local games = httpJson(string.format(Config.AutoFetch.UserGamesUrl, session.UserId))
+	if games and type(games.data) == "table" then
+		httpWorked = true
+		for i, game in games.data do
+			if i > 8 then
+				break
+			end
+			local universeId = tonumber(game.id)
+			if universeId then
+				local list = httpJson(string.format(Config.AutoFetch.UniversePassesUrl, universeId))
+				if list and type(list.data) == "table" then
+					for _, pass in list.data do
+						local id = tonumber(pass.id)
+						if id then
+							add("GamePass", id)
+						end
 					end
 				end
 			end
-		else
-			warn("[ChickenPyramid] AutoFetch failed: " .. tostring(body))
+		end
+	end
+	local shirts = httpJson(string.format(Config.AutoFetch.TShirtUrl, session.UserId))
+	if shirts then
+		httpWorked = true
+		local ids = {}
+		collectIds(shirts, ids, 0)
+		for _, id in ids do
+			add("TShirt", id)
+		end
+	end
+
+	if not httpWorked then
+		return false, "HTTP-запросы выключены (Game Settings → Security → Allow HTTP Requests). Вставьте ссылку на товар вручную."
+	end
+	local results = {}
+	for i, c in candidates do
+		if i > Config.AutoFetch.MaxResults * 2 then
+			break
+		end
+		local valid, price, name = BoothService.ValidateItem(c.Type, c.Id, session.UserId, 0)
+		if valid then
+			table.insert(results, { Id = c.Id, Type = c.Type, Price = price, Name = name })
 		end
 	end
 	if #results == 0 then
-		return false, "Ничего не найдено. Введите ID вручную."
+		return false, "У вас пока нет пропусков или футболок в продаже. Создайте один по инструкции ниже."
 	end
 	table.sort(results, function(a, b)
 		return a.Price < b.Price
 	end)
+	session.FetchedItems = results
+	session.FetchedAt = os.clock()
 	return true, results
+end
+
+-- Понимает число, ссылку на пропуск или на футболку. Возвращает id и тип (если ясно из ссылки).
+function BoothService.ParseItemInput(raw: any): (number?, string?)
+	if type(raw) == "number" then
+		return raw, nil
+	end
+	if type(raw) ~= "string" then
+		return nil, nil
+	end
+	local text = raw:lower()
+	local passId = text:match("game%-pass/(%d+)") or text:match("game%-passes/(%d+)") or text:match("passes/(%d+)")
+	if passId then
+		return tonumber(passId), "GamePass"
+	end
+	local assetId = text:match("catalog/(%d+)") or text:match("/asset/(%d+)") or text:match("store/asset/(%d+)") or text:match("assetid=(%d+)") or text:match("/items?/(%d+)")
+	if assetId then
+		return tonumber(assetId), "TShirt"
+	end
+	local digits = text:match("(%d%d%d%d+)")
+	if digits then
+		return tonumber(digits), nil
+	end
+	return nil, nil
 end
 
 -- ---------------------------------------------------------------------
@@ -433,21 +511,48 @@ local function setListing(session: any, payload: any): (boolean, string?)
 			listing = { EggId = eggId, ItemId = egg.AncestorAssetId, ItemType = egg.AncestorAssetType, Price = priceOrErr }
 		end
 	else
-		if type(itemType) ~= "string" or not ITEM_TYPES[itemType] then
-			return false, "Выберите тип: Gamepass или T-Shirt"
+		if type(itemType) ~= "string" or not (ITEM_TYPES[itemType] or itemType == "Auto") then
+			itemType = "Auto"
 		end
-		if RunService:IsStudio() and Config.Studio.AllowTestListings and (rawId == "test" or rawId == "TEST") then
-			listing = { EggId = eggId, ItemId = 0, ItemType = itemType, Price = GameData.GetEggMinPrice(egg), Test = true }
+		local isTest = type(rawId) == "string" and rawId:lower():gsub("%s", "") == "test"
+		if RunService:IsStudio() and Config.Studio.AllowTestListings and isTest then
+			listing = { EggId = eggId, ItemId = 0, ItemType = itemType == "Auto" and "GamePass" or itemType, Price = GameData.GetEggMinPrice(egg), Test = true }
+		elseif isTest then
+			return false, "Тестовая продажа работает только в Roblox Studio"
 		else
-			local itemId = tonumber(rawId)
+			local itemId, hinted = BoothService.ParseItemInput(rawId)
 			if not itemId or itemId <= 0 or itemId ~= math.floor(itemId) or itemId > 1e15 then
-				return false, "Введите корректный числовой ID"
+				return false, "Вставьте ссылку на ваш пропуск или футболку (или их номер)"
 			end
-			local ok, priceOrErr = BoothService.ValidateItem(itemType, itemId, session.UserId, GameData.GetEggMinPrice(egg))
-			if not ok then
-				return false, priceOrErr
+			local minPrice = GameData.GetEggMinPrice(egg)
+			local order: { string }
+			if hinted then
+				order = { hinted }
+			elseif itemType ~= "Auto" then
+				order = { itemType, itemType == "GamePass" and "TShirt" or "GamePass" }
+			else
+				order = { "GamePass", "TShirt" }
 			end
-			listing = { EggId = eggId, ItemId = itemId, ItemType = itemType, Price = priceOrErr }
+			local lastErr: any = "Товар не найден"
+			for _, t in order do
+				local ok, priceOrErr = BoothService.ValidateItem(t, itemId, session.UserId, minPrice)
+				if ok then
+					listing = { EggId = eggId, ItemId = itemId, ItemType = t, Price = priceOrErr }
+					break
+				end
+				lastErr = priceOrErr
+			end
+			if not listing then
+				return false, lastErr
+			end
+		end
+		-- Один товар можно купить один раз: не даём поставить его на два яйца.
+		if not listing.Test then
+			for key2, other in session.Data.Listings do
+				if other.EggId ~= eggId and other.ItemId == listing.ItemId and other.ItemType == listing.ItemType then
+					return false, string.format("Этот товар уже стоит в слоте %s. Для каждого яйца нужен свой товар.", key2)
+				end
+			end
 		end
 	end
 
@@ -475,14 +580,52 @@ function BoothService.Init(services: any)
 		P.MarkDirty(session)
 		return true, "Яйцо снято с витрины"
 	end)
+	-- Выставить в один клик: свой подходящий товар (или тест в Studio).
+	P.RegisterAction("QuickList", function(session, payload): ...any
+		if type(payload) ~= "table" or type(payload.EggId) ~= "string" then
+			return false, "Некорректные данные"
+		end
+		local egg = S.Chickens.FindInventoryEgg(session, payload.EggId)
+		if not egg then
+			return false, "Яйцо не найдено в рюкзаке"
+		end
+		local slot: string? = if type(payload.Slot) == "string" then payload.Slot else nil
+		if slot == nil then
+			slot = nil
+			local special = egg.Rarity == "Deathbed" or egg.Rarity == "Apex"
+			if special and not session.Data.Listings.P then
+				slot = "P"
+			else
+				for i = 1, BoothService.SlotCount(session) do
+					if not session.Data.Listings[tostring(i)] then
+						slot = tostring(i)
+						break
+					end
+				end
+			end
+			if not slot then
+				return false, "Все слоты витрины заняты. Снимите одно яйцо или откройте VIP-прилавок."
+			end
+		end
+		if payload.Test then
+			return setListing(session, { Slot = slot, EggId = payload.EggId, ItemType = "GamePass", ItemId = "test" })
+		end
+		if payload.ItemId then
+			return setListing(session, { Slot = slot, EggId = payload.EggId, ItemType = payload.ItemType or "Auto", ItemId = payload.ItemId })
+		end
+		return false, "Выберите товар"
+	end)
 	P.RegisterAction("AutoFetchItems", function(session): ...any
-		if session.LastFetch and os.clock() - session.LastFetch < 20 then
-			return false, "Подождите немного перед повторным запросом"
+		if session.LastFetch and os.clock() - session.LastFetch < 8 then
+			if session.FetchedItems then
+				return true, nil, session.FetchedItems
+			end
+			return false, "Подождите пару секунд перед повторным поиском"
 		end
 		session.LastFetch = os.clock()
 		local ok, result = BoothService.AutoFetch(session)
 		if ok then
-			return true, "Найдено товаров: " .. #result, result
+			return true, nil, result
 		end
 		return false, result
 	end)

@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local Decor = require(script.Parent.Decor)
 local ModelFactory = require(script.Parent.ModelFactory)
 
@@ -347,6 +348,15 @@ local function buildNest(parent: Instance, name: string, cf: CFrame, label: stri
 		Enabled = false,
 	}, nest)
 	prompt:SetAttribute("Kind", "CollectNest")
+	if name == "MainNest" then
+		-- Тихое кудахтанье у главного гнезда
+		local ambience = Sounds.Make("ChickenAmbience", 0.22, nest)
+		ambience.Looped = true
+		ambience.RollOffMinDistance = 8
+		ambience.RollOffMaxDistance = 55
+		ambience.PlaybackSpeed = 0.95 + math.random() * 0.1
+		ambience:Play()
+	end
 	return nest
 end
 
@@ -541,6 +551,11 @@ local function buildSquare(parent: Instance): Model
 		Material = Enum.Material.Foil,
 		CanCollide = false,
 	}, square)
+	local fountainSound = Sounds.Make("Fountain", 0.35, square:FindFirstChild("FountainWater"))
+	fountainSound.Looped = true
+	fountainSound.RollOffMinDistance = 10
+	fountainSound.RollOffMaxDistance = 70
+	fountainSound:Play()
 	-- Струи фонтана
 	for i = 1, 6 do
 		local a = i / 6 * math.pi * 2

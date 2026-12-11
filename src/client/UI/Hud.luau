@@ -277,6 +277,16 @@ local function buildMenu()
 	menuButton("Home", "🏠", "Домой", Color3.fromRGB(110, 190, 110), 6, "<b>Домой</b>\nТелепорт на ваш участок.", function()
 		App.Action("TeleportHome")
 	end)
+	local musicButton: TextButton
+	musicButton = menuButton("Music", "🔊", "Музыка", Color3.fromRGB(90, 160, 200), 8, "<b>Музыка</b>\nВключить или выключить фоновую музыку.", function()
+		if App.Music then
+			local on = App.Music.Toggle()
+			local glyph = musicButton:FindFirstChild("Glyph", true) :: TextLabel?
+			if glyph then
+				glyph.Text = if on then "🔊" else "🔇"
+			end
+		end
+	end)
 	menuButton("Help", "❓", "Помощь", Color3.fromRGB(120, 120, 150), 7, "<b>Помощь</b>\nЗапустить обучение заново.", function()
 		if App.StartTutorial then
 			App.StartTutorial(true)

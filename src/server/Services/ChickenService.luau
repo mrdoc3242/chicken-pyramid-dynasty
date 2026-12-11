@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local GameData = require(ReplicatedStorage.Shared.GameData)
 
 local ChickenService = {}
@@ -27,16 +28,8 @@ local function nestRoot(session: any, key: string): CFrame
 	return CFrame.new(nest.Position + Vector3.new(0, 1.0, 0)) * session.Plot.CFrame.Rotation
 end
 
-local function playSoundAt(part: BasePart, soundId: string, volume: number)
-	local sound = Instance.new("Sound")
-	sound.SoundId = soundId
-	sound.Volume = volume
-	sound.RollOffMaxDistance = 120
-	sound.Parent = part
-	sound:Play()
-	task.delay(4, function()
-		sound:Destroy()
-	end)
+local function playSoundAt(part: BasePart, name: string, volume: number)
+	Sounds.Play(name, volume, part, 0.9 + math.random() * 0.2)
 end
 
 function ChickenService.HeirSlotCount(session: any): number
@@ -208,7 +201,8 @@ local function layEgg(session: any, key: string)
 	end
 	data.EggsLaid += 1
 
-	playSoundAt(nestPart(session, key), Config.Sounds.Lay, 0.5)
+	playSoundAt(nestPart(session, key), "Lay", 0.5)
+	playSoundAt(nestPart(session, key), "Cluck", 0.7)
 
 	if session.Owns.Auto_Collect and addToInventory(session, egg) then
 		S.Players.Fx(session.Player, "EggCollected", { Count = 1, Rarity = egg.Rarity })
@@ -244,7 +238,7 @@ function ChickenService.Collect(session: any, key: string): (boolean, string?)
 	if collected == 0 then
 		return false, "Рюкзак полон (" .. Config.Inventory.MaxEggs .. "). Продайте или освободите место."
 	end
-	playSoundAt(nestPart(session, key), Config.Sounds.Collect, 0.6)
+	playSoundAt(nestPart(session, key), "Collect", 0.6)
 	local ring = nestPart(session, key):FindFirstChild("ReadyRing")
 	local fx = ring and ring:FindFirstChild("ReadySparkle") :: ParticleEmitter?
 	if fx then

@@ -3,12 +3,11 @@
 -- Единый стиль: тёмные полупрозрачные панели, золотые акценты, крупные
 -- «пухлые» кнопки, иконки-эмодзи в кружках и всплывающие подсказки.
 
-local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Shared.Config)
+local Sounds = require(ReplicatedStorage.Shared.Sounds)
 
 local Theme = {}
 
@@ -123,27 +122,13 @@ function Theme.Panel(props: { [string]: any }): Frame
 	return frame
 end
 
-function Theme.PlaySound(id: string, volume: number?)
-	local s = Instance.new("Sound")
-	s.SoundId = id
-	s.Volume = volume or 0.5
-	s.Parent = SoundService
-	SoundService:PlayLocalSound(s)
-	task.delay(4, function()
-		s:Destroy()
-	end)
+-- name — ключ из Config.Sounds (например "Sale").
+function Theme.PlaySound(name: string, volume: number?)
+	Sounds.Play(name, volume or 0.5)
 end
 
-local clickSound: Sound? = nil
 function Theme.Click()
-	if not clickSound then
-		local s = Instance.new("Sound")
-		s.SoundId = Config.Sounds.Button
-		s.Volume = 0.3
-		s.Parent = SoundService
-		clickSound = s
-	end
-	SoundService:PlayLocalSound(clickSound :: Sound)
+	Sounds.Play("Button", 0.4)
 end
 
 function Theme.Label(props: { [string]: any }): TextLabel
@@ -672,6 +657,7 @@ function Theme.Window(parent: Instance, name: string, title: string, size: Vecto
 		fit()
 		scale.Scale = 0.85
 		frame.Visible = true
+		Sounds.Play("Open", 0.3)
 		updateBackdrop()
 		TweenService:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	end

@@ -157,17 +157,17 @@ local STEPS: { Step } = {
 			return tagged("Tut_ToBooth")
 		end,
 		Done = function()
-			return Windows.IsOpen("Booth")
+			return Windows.IsOpen("Sell")
 		end,
 	},
 	{
 		Icon = "🏷",
 		Title = "Как выставить яйцо",
-		Text = "Каждый слот — место на витрине. Заполните 3 шага: <b>1)</b> яйцо, <b>2)</b> тип товара, <b>3)</b> ID вашего Gamepass или футболки с ценой не ниже минимальной. Затем нажмите <b>«Выставить»</b>.\nКнопка «Как создать товар» подскажет, где взять ID.",
+		Text = "Яйцо покупают через ваш <b>пропуск</b> (Game Pass) или футболку. Выберите любой вариант:\n• <b>«Тест в Studio»</b> — проверить без настоящего пропуска;\n• нажмите <b>«Выставить»</b> у своего пропуска в списке;\n• или вставьте <b>ссылку</b> на пропуск.\nНет пропуска? Ниже есть инструкция на 2 минуты.",
 		Manual = true,
 		NextText = "Понятно ▸",
 		Gui = function()
-			return tagged("Tut_BoothRow")
+			return tagged("Tut_SellOptions")
 		end,
 		OnEnter = function()
 			enterData.Listings = App.State and countListings(App.State) or 0
@@ -503,7 +503,7 @@ local function showStep(index: number)
 			while token == stepToken and active do
 				local state = App.State
 				if state and (step.Done :: (any) -> boolean)(state) then
-					Theme.PlaySound(Config.Sounds.Collect, 0.6)
+					Theme.PlaySound("Step", 0.6)
 					showStep(index + 1)
 					return
 				end
@@ -528,7 +528,7 @@ finish = function(completed: boolean)
 	end
 	App.Action("Tutorial", "done")
 	if completed then
-		Theme.PlaySound(Config.Sounds.Rebirth, 0.5)
+		Theme.PlaySound("Rebirth", 0.5)
 		App.Toast("Обучение пройдено! Кнопка «Помощь» откроет его снова.", "gold")
 	else
 		App.Toast("Обучение пропущено. Его можно открыть кнопкой «Помощь».", "info")
