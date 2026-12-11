@@ -4,11 +4,12 @@
 -- и табло «Зал Династии». Если в Workspace уже есть ChickenPyramidMap с той же
 -- структурой имён — используется она.
 
-local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Decor = require(script.Parent.Decor)
+local ModelFactory = require(script.Parent.ModelFactory)
 
 local MapBuilder = {}
 
@@ -101,28 +102,6 @@ local function surfaceText(partInst: BasePart, face: Enum.NormalId, title: strin
 	return titleLabel, body
 end
 
-local function buildTree(parent: Instance, cf: CFrame)
-	local trunkH = math.random(9, 14)
-	make("Part", {
-		Name = "Trunk",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(trunkH, 1.6, 1.6),
-		CFrame = cf * CFrame.new(0, trunkH / 2, 0) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(110, 75, 45),
-		Material = Enum.Material.Wood,
-	}, parent)
-	for i = 1, 3 do
-		make("Part", {
-			Name = "Leaves",
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.one * (8 - i),
-			CFrame = cf * CFrame.new(math.random(-1, 1), trunkH + i * 1.6, math.random(-1, 1)),
-			Color = Color3.fromRGB(70, 150 + i * 15, 70),
-			Material = Enum.Material.Grass,
-		}, parent)
-	end
-end
-
 -- Прилавок (обычный или VIP). cf — центр стойки на земле, LookVector -> к покупателям.
 local function buildBooth(parent: Instance, name: string, cf: CFrame, isVip: boolean): Model
 	local booth = make("Model", { Name = name }, parent)
@@ -160,6 +139,43 @@ local function buildBooth(parent: Instance, name: string, cf: CFrame, isVip: boo
 		Color = accent,
 		Material = isVip and Enum.Material.Neon or Enum.Material.Fabric,
 	}, booth)
+	-- Полосатый тент и зубчатая кромка
+	local stripeColor = isVip and Color3.fromRGB(40, 20, 70) or Color3.fromRGB(250, 244, 230)
+	for i = 0, 5 do
+		local x = -width / 2 - 1 + (i * 2 + 1) * (width + 2) / 12
+		make("Part", {
+			Name = "CanopyStripe",
+			Size = Vector3.new((width + 2) / 12, 0.62, 7.02),
+			CFrame = cf * CFrame.new(0, 11.2, 0.5) * CFrame.Angles(math.rad(-8), 0, 0) * CFrame.new(x, 0.02, 0),
+			Color = stripeColor,
+			Material = isVip and Enum.Material.SmoothPlastic or Enum.Material.Fabric,
+			CanCollide = false,
+		}, booth)
+	end
+	for i = 0, 11 do
+		local x = -width / 2 - 1 + (i + 0.5) * (width + 2) / 12
+		make("WedgePart", {
+			Name = "CanopyFlap",
+			Size = Vector3.new((width + 2) / 12 - 0.1, 1.1, 0.2),
+			CFrame = cf * CFrame.new(0, 11.2, 0.5) * CFrame.Angles(math.rad(-8), 0, 0) * CFrame.new(x, -0.85, -3.45) * CFrame.Angles(math.rad(180), 0, 0),
+			Color = i % 2 == 0 and accent or stripeColor,
+			Material = isVip and Enum.Material.Neon or Enum.Material.Fabric,
+			CanCollide = false,
+		}, booth)
+	end
+	-- Фонарики на стойках
+	for _, x in { -width / 2 + 0.5, width / 2 - 0.5 } do
+		make("Part", {
+			Name = "Lantern",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.one * 1.1,
+			CFrame = cf * CFrame.new(x, 9.6, 3.4),
+			Color = isVip and Color3.fromRGB(255, 120, 240) or Color3.fromRGB(255, 200, 110),
+			Material = Enum.Material.Neon,
+			CanCollide = false,
+		}, booth)
+	end
+
 	local signPart = make("Part", {
 		Name = "SignBoard",
 		Size = Vector3.new(22, 3.2, 0.4),
@@ -246,6 +262,73 @@ local function buildNest(parent: Instance, name: string, cf: CFrame, label: stri
 		Material = Enum.Material.Grass,
 		CanCollide = false,
 	}, parent)
+	-- Веточки по краю гнезда
+	for i = 1, 12 do
+		local a = i / 12 * math.pi * 2
+		make("Part", {
+			Name = "Twig",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(3.2, 0.45, 0.45),
+			CFrame = cf * CFrame.new(math.cos(a) * 4.1, 1.35 + (i % 2) * 0.25, math.sin(a) * 4.1) * CFrame.Angles(0, -a + math.pi / 2 + (i % 3) * 0.2, math.rad((i % 2) * 14 - 7)),
+			Color = Color3.fromRGB(130, 92, 52):Lerp(Color3.fromRGB(170, 130, 80), (i % 3) / 3),
+			Material = Enum.Material.Wood,
+			CanCollide = false,
+		}, nest)
+	end
+	-- Подсветка «яйца готовы» (включается сервером)
+	local ready = make("Part", {
+		Name = "ReadyRing",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.2, 11, 11),
+		CFrame = cf * CFrame.new(0, 0.12, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(255, 210, 80),
+		Material = Enum.Material.Neon,
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CastShadow = false,
+	}, nest)
+	local readyFx = make("ParticleEmitter", {
+		Name = "ReadySparkle",
+		Texture = Decor.SparkleTexture,
+		Rate = 6,
+		Lifetime = NumberRange.new(1, 1.8),
+		Speed = NumberRange.new(1.5, 3),
+		SpreadAngle = Vector2.new(20, 20),
+		EmissionDirection = Enum.NormalId.Right,
+		Color = ColorSequence.new(Color3.fromRGB(255, 230, 140)),
+		LightEmission = 1,
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) }),
+		Enabled = false,
+	}, ready)
+	local _ = readyFx
+	local countGui = make("BillboardGui", {
+		Name = "EggCount",
+		Size = UDim2.fromOffset(110, 44),
+		StudsOffsetWorldSpace = Vector3.new(0, 6, 0),
+		AlwaysOnTop = false,
+		LightInfluence = 0,
+		MaxDistance = 90,
+		Enabled = false,
+	}, nest)
+	local countFrame = make("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(26, 22, 36),
+		BackgroundTransparency = 0.15,
+	}, countGui)
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, countFrame)
+	make("UIStroke", { Color = Color3.fromRGB(255, 200, 70), Thickness = 2.5 }, countFrame)
+	make("TextLabel", {
+		Name = "Count",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -12, 1, -8),
+		Position = UDim2.fromOffset(6, 4),
+		Font = Enum.Font.GothamBlack,
+		TextScaled = true,
+		TextColor3 = Color3.fromRGB(255, 230, 150),
+		Text = "🥚 x0",
+	}, countFrame)
+
 	local signPart = make("Part", {
 		Name = name .. "_Sign",
 		Size = Vector3.new(7, 1.6, 0.3),
@@ -376,10 +459,7 @@ local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
 		CanQuery = false,
 	}, plot)
 
-	-- Деревья по краям
-	buildTree(plot, cf * CFrame.new(44, 0, -44))
-	buildTree(plot, cf * CFrame.new(-46, 0, 6))
-	buildTree(plot, cf * CFrame.new(46, 0, 46))
+	Decor.DecoratePlot(plot, cf)
 
 	return plot
 end
@@ -431,6 +511,74 @@ local function buildSquare(parent: Instance): Model
 		Size = NumberSequence.new(0.4, 0),
 	}, obelisk)
 	emitter.Enabled = true
+	emitter.Texture = Decor.SparkleTexture
+
+	-- Мозаичное кольцо вокруг фонтана
+	make("Part", {
+		Name = "FloorInlay",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.2, 46, 46),
+		CFrame = CFrame.new(0, 0.55, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(236, 222, 190),
+		Material = Enum.Material.Marble,
+		CanCollide = false,
+	}, square)
+	make("Part", {
+		Name = "FloorInlayRing",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.22, 50, 50),
+		CFrame = CFrame.new(0, 0.54, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(200, 150, 60),
+		Material = Enum.Material.Sandstone,
+		CanCollide = false,
+	}, square)
+	make("Part", {
+		Name = "FountainRim",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.6, 19, 19),
+		CFrame = CFrame.new(0, 2.7, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(255, 200, 70),
+		Material = Enum.Material.Foil,
+		CanCollide = false,
+	}, square)
+	-- Струи фонтана
+	for i = 1, 6 do
+		local a = i / 6 * math.pi * 2
+		local nozzle = make("Part", {
+			Name = "Nozzle",
+			Size = Vector3.new(0.6, 0.6, 0.6),
+			CFrame = CFrame.lookAt(Vector3.new(math.cos(a) * 6.8, 2.8, math.sin(a) * 6.8), Vector3.new(0, 9, 0)),
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+		}, square)
+		make("ParticleEmitter", {
+			Name = "Spray",
+			Texture = Decor.SmokeTexture,
+			EmissionDirection = Enum.NormalId.Front,
+			Rate = 40,
+			Lifetime = NumberRange.new(0.9, 1.2),
+			Speed = NumberRange.new(13, 15),
+			SpreadAngle = Vector2.new(4, 4),
+			Acceleration = Vector3.new(0, -32, 0),
+			Color = ColorSequence.new(Color3.fromRGB(200, 240, 255)),
+			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) }),
+			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1.2) }),
+			LightEmission = 0.3,
+		}, nozzle)
+	end
+	-- Золотая курица на вершине обелиска
+	make("Part", {
+		Name = "ObeliskCap",
+		Size = Vector3.new(4, 0.8, 4),
+		CFrame = CFrame.new(0, 16.4, 0),
+		Color = Color3.fromRGB(255, 205, 70),
+		Material = Enum.Material.Foil,
+	}, square)
+	local statue = ModelFactory.BuildChicken(CFrame.new(0, 16.8, 0) * CFrame.Angles(0, math.pi, 0), "Royal", {})
+	ModelFactory.MakeStatue(statue)
+	statue.Name = "GoldenChicken"
+	statue.Parent = square
 
 	make("SpawnLocation", {
 		Name = "SquareSpawn",
@@ -454,30 +602,6 @@ local function buildSquare(parent: Instance): Model
 	return square
 end
 
-local function setupLighting()
-	Lighting.ClockTime = 15.5
-	Lighting.Brightness = 2.2
-	Lighting.EnvironmentDiffuseScale = 0.6
-	Lighting.EnvironmentSpecularScale = 0.6
-	Lighting.GlobalShadows = true
-	if not Lighting:FindFirstChildOfClass("Atmosphere") then
-		local atm = Instance.new("Atmosphere")
-		atm.Density = 0.28
-		atm.Haze = 1.2
-		atm.Color = Color3.fromRGB(255, 225, 190)
-		atm.Decay = Color3.fromRGB(200, 150, 110)
-		atm.Parent = Lighting
-	end
-	if not Lighting:FindFirstChild("CP_Bloom") then
-		local bloom = Instance.new("BloomEffect")
-		bloom.Name = "CP_Bloom"
-		bloom.Intensity = 0.5
-		bloom.Size = 30
-		bloom.Threshold = 1.6
-		bloom.Parent = Lighting
-	end
-end
-
 local function plotCFrame(index: number): CFrame
 	local angle = (index - 1) / Config.Map.PlotCount * math.pi * 2
 	local pos = Vector3.new(math.cos(angle) * Config.Map.PlotRadius, 0, math.sin(angle) * Config.Map.PlotRadius)
@@ -487,15 +611,11 @@ end
 local function build(): Model
 	local map = make("Model", { Name = Config.Map.ExistingMapName }, nil)
 
-	if not Workspace:FindFirstChild("Baseplate") then
-		make("Part", {
-			Name = "Ground",
-			Size = Vector3.new(900, 4, 900),
-			CFrame = CFrame.new(0, -4, 0),
-			Color = Color3.fromRGB(110, 170, 90),
-			Material = Enum.Material.Grass,
-		}, map)
+	local baseplate = Workspace:FindFirstChild("Baseplate")
+	if baseplate then
+		baseplate:Destroy()
 	end
+	Decor.BuildTerrain()
 
 	buildSquare(map)
 	local plots = make("Folder", { Name = "Plots" }, map)
@@ -507,16 +627,26 @@ local function build(): Model
 		local to = -cf.LookVector * (Config.Map.SquareSize / 2 - 4)
 		local mid = (from + to) / 2
 		local length = (from - to).Magnitude
+		local pathCF = CFrame.lookAt(Vector3.new(mid.X, -0.5, mid.Z), Vector3.new(to.X, -0.5, to.Z))
 		make("Part", {
 			Name = "Path_" .. i,
-			Size = Vector3.new(12, 0.4, length + 4),
-			CFrame = CFrame.lookAt(Vector3.new(mid.X, -0.1, mid.Z), Vector3.new(to.X, -0.1, to.Z)),
-			Color = Color3.fromRGB(190, 170, 130),
-			Material = Enum.Material.Pebble,
+			Size = Vector3.new(12, 1.2, length + 4),
+			CFrame = pathCF,
+			Color = Color3.fromRGB(214, 190, 146),
+			Material = Enum.Material.Pavement,
 		}, paths)
+		for _, side in { -1, 1 } do
+			make("Part", {
+				Name = "PathBorder",
+				Size = Vector3.new(1.2, 1.4, length + 4),
+				CFrame = pathCF * CFrame.new(side * 6.4, 0.1, 0),
+				Color = Color3.fromRGB(176, 150, 108),
+				Material = Enum.Material.Sandstone,
+			}, paths)
+		end
 	end
 
-	setupLighting()
+	Decor.BuildEnvironment(map)
 	map.Parent = Workspace
 	return map
 end
@@ -550,6 +680,7 @@ local function boardLabels(p: BasePart): (TextLabel, TextLabel)
 end
 
 function MapBuilder.Build(): { Plots: { PlotRecord }, VipBooths: { BoothRecord } }
+	Decor.SetupLighting()
 	local map = Workspace:FindFirstChild(Config.Map.ExistingMapName) :: Model?
 	if not map then
 		map = build()

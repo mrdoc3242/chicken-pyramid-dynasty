@@ -12,6 +12,7 @@ local Client = script.Parent
 local Theme = require(Client.UI.Theme)
 local Hud = require(Client.UI.Hud)
 local Windows = require(Client.UI.Windows)
+local Tutorial = require(Client.UI.Tutorial)
 local Effects = require(Client.Effects)
 
 local player = Players.LocalPlayer
@@ -69,21 +70,58 @@ local gui = Theme.New("ScreenGui", {
 }) :: ScreenGui
 
 local uiScale = Theme.New("UIScale", { Parent = gui }) :: UIScale
+
+-- Отдельный слой поверх интерфейса: подсказки и обучение.
+local existingOverlay = playerGui:FindFirstChild("ChickenPyramidOverlay")
+if existingOverlay then
+	existingOverlay:Destroy()
+end
+local overlay = Theme.New("ScreenGui", {
+	Name = "ChickenPyramidOverlay",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = false,
+	DisplayOrder = 10,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	Parent = playerGui,
+}) :: ScreenGui
+local overlayScale = Theme.New("UIScale", { Parent = overlay }) :: UIScale
+Theme.SetOverlay(overlay, overlayScale)
+
 local function rescale()
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
 	end
 	local vp = camera.ViewportSize
-	uiScale.Scale = math.clamp(math.min(vp.X / 1280, vp.Y / 760), 0.5, 1.15)
+	local scale: number
+	if Theme.IsTouch then
+		-- на телефонах крупнее, чтобы текст и кнопки было удобно нажимать
+		scale = math.clamp(math.min(vp.X / 1100, vp.Y / 600), 0.55, 1.1)
+	else
+		scale = math.clamp(math.min(vp.X / 1280, vp.Y / 760), 0.5, 1.15)
+	end
+	uiScale.Scale = scale
+	overlayScale.Scale = scale
 end
 rescale()
 if Workspace.CurrentCamera then
 	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 end
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+	rescale()
+	if Workspace.CurrentCamera then
+		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	end
+end)
+
+function App.StartTutorial(fromHelp: boolean?)
+	Windows.CloseAll()
+	Tutorial.Start(fromHelp)
+end
 
 Hud.Init(App, gui)
 Windows.Init(App, gui)
+Tutorial.Init(App, Hud, Windows, overlay, overlayScale)
 Effects.Init(App, Hud, gui)
 
 -- ---------------------------------------------------------------------

@@ -1,0 +1,766 @@
+--!strict
+-- Пошаговое обучение для новичков: подсветка элементов интерфейса (затемнение
+-- вокруг цели + прыгающая стрелка), подсветка объектов на участке (контур,
+-- маркер с расстоянием и световая дорожка от персонажа). Можно пропустить,
+-- можно открыть снова кнопкой «Помощь».
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Theme = require(script.Parent.Theme)
+
+local C = Theme.Colors
+local player = Players.LocalPlayer
+
+local Tutorial = {}
+
+local App: any = nil
+local Hud: any = nil
+local Windows: any = nil
+
+local overlay: ScreenGui
+local overlayScale: UIScale
+local layer: Frame
+local dims: { Frame } = {}
+local ring: Frame
+local arrow: TextLabel
+local cardFrame: Frame
+local stepLabel: TextLabel
+local titleLabel: TextLabel
+local bodyLabel: TextLabel
+local waitLabel: TextLabel
+local progressFill: Frame
+local nextButton: TextButton
+local skipStepButton: TextButton
+local skipAllButton: TextButton
+local iconBadge: Frame
+
+local active = false
+local stepIndex = 0
+local stepToken = 0
+local enterData: { [string]: any } = {}
+local worldFolder: Folder? = nil
+local renderConn: RBXScriptConnection? = nil
+
+type Step = {
+	Icon: string,
+	Title: string,
+	Text: string,
+	Manual: boolean?,
+	NextText: string?,
+	Gui: (() -> GuiObject?)?,
+	World: (() -> Instance?)?,
+	Done: ((state: any) -> boolean)?,
+	OnEnter: (() -> ())?,
+}
+
+-- ---------------------------------------------------------------------
+-- Поиск объектов
+-- ---------------------------------------------------------------------
+local function myPlot(): Model?
+	local map = Workspace:FindFirstChild(Config.Map.ExistingMapName)
+	local plots = map and map:FindFirstChild("Plots")
+	if not plots then
+		return nil
+	end
+	for _, plot in plots:GetChildren() do
+		if plot:IsA("Model") and plot:GetAttribute("OwnerUserId") == player.UserId then
+			return plot
+		end
+	end
+	return nil
+end
+
+local function plotChild(name: string): Instance?
+	local plot = myPlot()
+	return plot and plot:FindFirstChild(name)
+end
+
+local function tagged(name: string): GuiObject?
+	for _, inst in CollectionService:GetTagged(name) do
+		if inst:IsA("GuiObject") and inst.Parent and inst.AbsoluteSize.X > 0 then
+			return inst
+		end
+	end
+	return nil
+end
+
+local function isShown(obj: GuiObject): boolean
+	local node: Instance? = obj
+	while node and node:IsA("GuiObject") do
+		if not (node :: GuiObject).Visible then
+			return false
+		end
+		node = node.Parent
+	end
+	return obj:IsDescendantOf(player:WaitForChild("PlayerGui"))
+end
+
+local function countListings(state: any): number
+	local n = 0
+	for _ in state.Listings do
+		n += 1
+	end
+	return n
+end
+
+-- ---------------------------------------------------------------------
+-- Шаги
+-- ---------------------------------------------------------------------
+local isTouch = Theme.IsTouch
+local collectHint = isTouch and "коснитесь кнопки «Собрать яйца» над гнездом" or "нажмите <b>E</b>"
+
+local STEPS: { Step } = {
+	{
+		Icon = "🐔",
+		Title = "Добро пожаловать в Chicken Pyramid!",
+		Text = "Ваша курица несёт яйца. Вы продаёте их другим игрокам на своём прилавке, а каждая продажа достраивает пирамиду. На 10-м ярусе курица поднимается на вершину и становится легендой!\n\nПройдём первый круг вместе — это около минуты.",
+		Manual = true,
+		NextText = "Поехали! ▸",
+	},
+	{
+		Icon = "🥚",
+		Title = "Соберите первое яйцо",
+		Text = "Курица уже снесла яйцо в <b>Гнезде династии</b>. Идите по золотой дорожке к гнезду и " .. collectHint .. ".",
+		World = function()
+			return plotChild("MainNest")
+		end,
+		OnEnter = function()
+			enterData.Inventory = App.State and #App.State.Inventory or 0
+			App.Action("Tutorial", "start")
+		end,
+		Done = function(state)
+			return #state.Inventory > (enterData.Inventory or 0)
+		end,
+	},
+	{
+		Icon = "🎒",
+		Title = "Откройте рюкзак",
+		Text = "Отлично, яйцо у вас! Все яйца хранятся в рюкзаке. Нажмите кнопку <b>«Яйца»</b>.",
+		Gui = function()
+			return Hud.Get("Inventory")
+		end,
+		Done = function()
+			return Windows.IsOpen("Inventory")
+		end,
+	},
+	{
+		Icon = "🏪",
+		Title = "Отправьте яйцо на прилавок",
+		Text = "Своё яйцо можно продать другим игрокам. Нажмите <b>«На прилавок»</b> под яйцом.",
+		Gui = function()
+			return tagged("Tut_ToBooth")
+		end,
+		Done = function()
+			return Windows.IsOpen("Booth")
+		end,
+	},
+	{
+		Icon = "🏷",
+		Title = "Как выставить яйцо",
+		Text = "Каждый слот — место на витрине. Заполните 3 шага: <b>1)</b> яйцо, <b>2)</b> тип товара, <b>3)</b> ID вашего Gamepass или футболки с ценой не ниже минимальной. Затем нажмите <b>«Выставить»</b>.\nКнопка «Как создать товар» подскажет, где взять ID.",
+		Manual = true,
+		NextText = "Понятно ▸",
+		Gui = function()
+			return tagged("Tut_BoothRow")
+		end,
+		OnEnter = function()
+			enterData.Listings = App.State and countListings(App.State) or 0
+		end,
+		Done = function(state)
+			return countListings(state) > (enterData.Listings or 0)
+		end,
+	},
+	{
+		Icon = "🏛",
+		Title = "Стройте пирамиду",
+		Text = "Когда другой игрок покупает яйцо с вашей витрины, пирамида растёт. Полупрозрачный контур на участке показывает её будущий размер — <b>10 ярусов</b>. Чем выше ярус, тем ценнее яйца.",
+		Manual = true,
+		NextText = "Дальше ▸",
+		World = function()
+			return plotChild("PyramidGround")
+		end,
+		OnEnter = function()
+			Windows.CloseAll()
+		end,
+	},
+	{
+		Icon = "🔥",
+		Title = "Верхняя панель",
+		Text = "Здесь ваш <b>круг</b>, <b>Цепь Счастья</b> (пока она горячая, курицы несутся быстрее), прогресс <b>пирамиды</b> и продажи. Наведите курсор или коснитесь плашки, чтобы увидеть подсказку.",
+		Manual = true,
+		NextText = "Дальше ▸",
+		Gui = function()
+			return Hud.Get("TopBar")
+		end,
+	},
+	{
+		Icon = "🧭",
+		Title = "Что дальше?",
+		Text = "Эта карточка всегда подсказывает следующий шаг. Нажмите на неё — и игра сама откроет нужное окно или отправит вас домой.",
+		Manual = true,
+		NextText = "Дальше ▸",
+		Gui = function()
+			return Hud.Get("Goal")
+		end,
+	},
+	{
+		Icon = "❓",
+		Title = "Всё готово!",
+		Text = "Если что-то забудете — нажмите <b>«Помощь»</b>, и обучение откроется снова. Покупайте яйца у соседей, выводите наследников и ведите свою династию к вершине. Удачи!",
+		Manual = true,
+		NextText = "Начать игру ✔",
+		Gui = function()
+			return Hud.Get("Help")
+		end,
+	},
+}
+
+-- ---------------------------------------------------------------------
+-- Мир: контур, маркер и дорожка
+-- ---------------------------------------------------------------------
+local function clearWorld()
+	if worldFolder then
+		worldFolder:Destroy()
+		worldFolder = nil
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local att = root and root:FindFirstChild("CP_TutorialAttachment")
+	if att then
+		att:Destroy()
+	end
+end
+
+local function setupWorld(target: Instance)
+	clearWorld()
+	local folder = Instance.new("Folder")
+	folder.Name = "CP_Tutorial"
+	folder.Parent = Workspace
+	worldFolder = folder
+
+	local anchorPart: BasePart? = nil
+	if target:IsA("BasePart") then
+		anchorPart = target
+	elseif target:IsA("Model") then
+		anchorPart = target.PrimaryPart or target:FindFirstChildWhichIsA("BasePart", true)
+	end
+	if not anchorPart then
+		return
+	end
+	local ap = anchorPart :: BasePart
+
+	local highlight = Instance.new("Highlight")
+	highlight.Adornee = target
+	highlight.FillColor = C.Gold
+	highlight.FillTransparency = 0.7
+	highlight.OutlineColor = Color3.fromRGB(255, 230, 120)
+	highlight.OutlineTransparency = 0
+	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	highlight.Parent = folder
+
+	local marker = Instance.new("Part")
+	marker.Name = "Marker"
+	marker.Anchored = true
+	marker.CanCollide = false
+	marker.CanQuery = false
+	marker.CanTouch = false
+	marker.Transparency = 1
+	marker.Size = Vector3.one
+	marker.CFrame = CFrame.new(ap.Position + Vector3.new(0, math.max(ap.Size.Y / 2, 1) + 1, 0))
+	marker.Parent = folder
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Size = UDim2.fromOffset(140, 110)
+	billboard.StudsOffsetWorldSpace = Vector3.new(0, 6, 0)
+	billboard.AlwaysOnTop = true
+	billboard.LightInfluence = 0
+	billboard.Adornee = marker
+	billboard.Parent = folder
+	local bArrow = Theme.Label({
+		Text = "▼",
+		Font = Theme.FontBlack,
+		TextColor3 = C.Gold,
+		Size = UDim2.new(1, 0, 0, 60),
+		Parent = billboard,
+	})
+	Theme.New("UIStroke", { Color = Color3.fromRGB(60, 30, 0), Thickness = 3, Parent = bArrow })
+	local distLabel = Theme.Label({
+		Text = "",
+		Font = Theme.FontBlack,
+		Size = UDim2.new(1, 0, 0, 30),
+		Position = UDim2.fromOffset(0, 66),
+		MaxTextSize = 22,
+		Parent = billboard,
+	})
+	Theme.New("UIStroke", { Color = Color3.fromRGB(20, 10, 0), Thickness = 2, Parent = distLabel })
+	TweenService:Create(bArrow, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Position = UDim2.fromOffset(0, 12) }):Play()
+
+	-- Световая дорожка от персонажа к цели
+	local targetAtt = Instance.new("Attachment")
+	targetAtt.Parent = marker
+	local beam = Instance.new("Beam")
+	beam.Name = "Path"
+	beam.Attachment1 = targetAtt
+	beam.Color = ColorSequence.new(Color3.fromRGB(255, 230, 120), C.Gold)
+	beam.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.2),
+		NumberSequenceKeypoint.new(0.8, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	beam.LightEmission = 1
+	beam.LightInfluence = 0
+	beam.Width0 = 1.2
+	beam.Width1 = 0.4
+	beam.FaceCamera = true
+	beam.Segments = 20
+	beam.CurveSize0 = 0
+	beam.CurveSize1 = 0
+	beam.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	beam.TextureMode = Enum.TextureMode.Wrap
+	beam.TextureLength = 3
+	beam.TextureSpeed = 1.5
+	beam.Parent = folder
+
+	local token = stepToken
+	task.spawn(function()
+		while worldFolder == folder and token == stepToken do
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if root then
+				local att = root:FindFirstChild("CP_TutorialAttachment") :: Attachment?
+				if not att then
+					local newAtt = Instance.new("Attachment")
+					newAtt.Name = "CP_TutorialAttachment"
+					newAtt.Position = Vector3.new(0, -2.4, 0)
+					newAtt.Parent = root
+					att = newAtt
+				end
+				beam.Attachment0 = att
+				local dist = (root.Position - ap.Position).Magnitude
+				distLabel.Text = string.format("%d м", math.floor(dist / 3.57 + 0.5))
+				beam.Enabled = dist > 14
+			end
+			task.wait(0.2)
+		end
+	end)
+end
+
+-- ---------------------------------------------------------------------
+-- Интерфейс: затемнение вокруг цели, рамка, стрелка
+-- ---------------------------------------------------------------------
+local function hideSpotlight()
+	for _, d in dims do
+		d.Visible = false
+	end
+	ring.Visible = false
+	arrow.Visible = false
+end
+
+local function placeCard(targetCenterY: number?, screenH: number)
+	local h = cardFrame.AbsoluteSize.Y / overlayScale.Scale
+	if targetCenterY == nil then
+		cardFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+		cardFrame.Position = UDim2.fromScale(0.5, 0.5)
+	elseif targetCenterY > screenH * 0.5 then
+		cardFrame.AnchorPoint = Vector2.new(0.5, 0)
+		cardFrame.Position = UDim2.new(0.5, 0, 0, math.max(76, targetCenterY - h - 160))
+		if targetCenterY - h - 160 < 76 then
+			cardFrame.Position = UDim2.new(0.5, 0, 0, 76)
+		end
+	else
+		cardFrame.AnchorPoint = Vector2.new(0.5, 1)
+		cardFrame.Position = UDim2.new(0.5, 0, 1, -24)
+	end
+end
+
+local function updateSpotlight()
+	if not active then
+		return
+	end
+	local step = STEPS[stepIndex]
+	if not step then
+		return
+	end
+	local s = overlayScale.Scale
+	local screen = layer.AbsoluteSize / s
+	local target: GuiObject? = step.Gui and step.Gui() or nil
+	if not target or not isShown(target) then
+		hideSpotlight()
+		if not step.World then
+			-- вступление: мягко затемняем весь экран
+			dims[1].Position = UDim2.fromOffset(0, 0)
+			dims[1].Size = UDim2.fromOffset(screen.X, screen.Y)
+			dims[1].Visible = true
+		end
+		placeCard(if step.World then screen.Y else nil, screen.Y)
+		-- карточка для шага в мире — сверху, чтобы не закрывать персонажа
+		if step.World then
+			cardFrame.AnchorPoint = Vector2.new(0.5, 0)
+			cardFrame.Position = UDim2.new(0.5, 0, 0, 76)
+		end
+		return
+	end
+	local t = target :: GuiObject
+	local pad = 8
+	local pos = t.AbsolutePosition / s - Vector2.new(pad, pad)
+	local size = t.AbsoluteSize / s + Vector2.new(pad * 2, pad * 2)
+	local x, y, w, h = pos.X, pos.Y, size.X, size.Y
+	local W, H = screen.X, screen.Y
+	dims[1].Position = UDim2.fromOffset(0, 0)
+	dims[1].Size = UDim2.fromOffset(W, math.max(0, y))
+	dims[2].Position = UDim2.fromOffset(0, y + h)
+	dims[2].Size = UDim2.fromOffset(W, math.max(0, H - y - h))
+	dims[3].Position = UDim2.fromOffset(0, y)
+	dims[3].Size = UDim2.fromOffset(math.max(0, x), h)
+	dims[4].Position = UDim2.fromOffset(x + w, y)
+	dims[4].Size = UDim2.fromOffset(math.max(0, W - x - w), h)
+	for _, d in dims do
+		d.Visible = true
+	end
+	ring.Visible = true
+	ring.Position = UDim2.fromOffset(x, y)
+	ring.Size = UDim2.fromOffset(w, h)
+
+	arrow.Visible = true
+	local bob = math.sin(os.clock() * 6) * 6
+	local cx = x + w / 2
+	if x < 40 and h > 40 then
+		-- элемент у левого края: стрелка справа, указывает влево
+		arrow.Text = "◀"
+		arrow.Position = UDim2.fromOffset(x + w + 34 + bob, y + h / 2)
+	elseif y > 90 then
+		arrow.Text = "▼"
+		arrow.Position = UDim2.fromOffset(cx, y - 30 + bob)
+	else
+		arrow.Text = "▲"
+		arrow.Position = UDim2.fromOffset(cx, y + h + 30 - bob)
+	end
+	placeCard(y + h / 2, H)
+end
+
+-- ---------------------------------------------------------------------
+-- Управление шагами
+-- ---------------------------------------------------------------------
+local finish: (completed: boolean) -> ()
+
+local function showStep(index: number)
+	stepIndex = index
+	stepToken += 1
+	local token = stepToken
+	local step = STEPS[index]
+	if not step then
+		finish(true)
+		return
+	end
+	clearWorld()
+	hideSpotlight()
+	enterData = enterData or {}
+	stepLabel.Text = string.format("ОБУЧЕНИЕ · ШАГ %d ИЗ %d", index, #STEPS)
+	titleLabel.Text = step.Title
+	bodyLabel.Text = step.Text
+	;(iconBadge:FindFirstChild("Glyph") :: TextLabel).Text = step.Icon
+	TweenService:Create(progressFill, TweenInfo.new(0.3), { Size = UDim2.fromScale(index / #STEPS, 1) }):Play()
+	nextButton.Visible = step.Manual == true
+	nextButton.Text = step.NextText or "Дальше ▸"
+	waitLabel.Visible = step.Manual ~= true
+	skipStepButton.Visible = step.Manual ~= true
+	skipAllButton.Text = index == #STEPS and "" or "Пропустить обучение"
+	skipAllButton.Visible = index < #STEPS
+
+	local scale = cardFrame:FindFirstChildOfClass("UIScale") :: UIScale
+	scale.Scale = 0.85
+	TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+	if step.OnEnter then
+		task.spawn(step.OnEnter)
+	end
+	if step.World then
+		task.spawn(function()
+			-- участок может назначиться не сразу
+			for _ = 1, 20 do
+				if token ~= stepToken then
+					return
+				end
+				local target = (step.World :: () -> Instance?)()
+				if target then
+					setupWorld(target)
+					return
+				end
+				task.wait(0.5)
+			end
+		end)
+	end
+	-- Ожидание выполнения действия
+	if step.Done then
+		task.spawn(function()
+			task.wait(0.4)
+			while token == stepToken and active do
+				local state = App.State
+				if state and (step.Done :: (any) -> boolean)(state) then
+					Theme.PlaySound(Config.Sounds.Collect, 0.6)
+					showStep(index + 1)
+					return
+				end
+				task.wait(0.2)
+			end
+		end)
+	end
+end
+
+finish = function(completed: boolean)
+	if not active then
+		return
+	end
+	active = false
+	stepToken += 1
+	clearWorld()
+	hideSpotlight()
+	layer.Visible = false
+	if renderConn then
+		renderConn:Disconnect()
+		renderConn = nil
+	end
+	App.Action("Tutorial", "done")
+	if completed then
+		Theme.PlaySound(Config.Sounds.Rebirth, 0.5)
+		App.Toast("Обучение пройдено! Кнопка «Помощь» откроет его снова.", "gold")
+	else
+		App.Toast("Обучение пропущено. Его можно открыть кнопкой «Помощь».", "info")
+	end
+end
+
+function Tutorial.Start(fromHelp: boolean?)
+	if active then
+		if fromHelp then
+			showStep(1)
+		end
+		return
+	end
+	active = true
+	enterData = {}
+	layer.Visible = true
+	renderConn = RunService.RenderStepped:Connect(updateSpotlight)
+	showStep(1)
+end
+
+function Tutorial.IsActive(): boolean
+	return active
+end
+
+-- ---------------------------------------------------------------------
+-- Построение
+-- ---------------------------------------------------------------------
+local function build()
+	layer = Theme.New("Frame", {
+		Name = "Tutorial",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Visible = false,
+		ZIndex = 100,
+		Parent = overlay,
+	})
+	for i = 1, 4 do
+		dims[i] = Theme.New("Frame", {
+			Name = "Dim" .. i,
+			BackgroundColor3 = Color3.fromRGB(6, 4, 12),
+			BackgroundTransparency = 0.45,
+			BorderSizePixel = 0,
+			Active = false,
+			Visible = false,
+			ZIndex = 100,
+			Parent = layer,
+		})
+	end
+	ring = Theme.New("Frame", {
+		Name = "Ring",
+		BackgroundTransparency = 1,
+		Visible = false,
+		ZIndex = 101,
+		Parent = layer,
+	})
+	Theme.Corner(ring, 14)
+	local ringStroke = Theme.Stroke(ring, C.Gold, 4, 0)
+	TweenService:Create(ringStroke, TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Thickness = 7, Transparency = 0.35 }):Play()
+
+	arrow = Theme.Label({
+		Name = "Arrow",
+		Text = "▼",
+		Font = Theme.FontBlack,
+		TextColor3 = C.Gold,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(52, 52),
+		ZIndex = 102,
+		Parent = layer,
+	})
+	arrow.Visible = false
+	Theme.New("UIStroke", { Color = Color3.fromRGB(60, 30, 0), Thickness = 3, Parent = arrow })
+
+	cardFrame = Theme.New("Frame", {
+		Name = "Card",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(500, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = C.Bg,
+		BackgroundTransparency = 0.02,
+		ZIndex = 110,
+		Parent = layer,
+	})
+	Theme.Corner(cardFrame, 18)
+	Theme.Stroke(cardFrame, C.Gold, 3, 0)
+	Theme.Gradient(cardFrame, Color3.new(1, 1, 1), Color3.fromRGB(175, 170, 195))
+	Theme.New("UIScale", { Parent = cardFrame })
+	Theme.New("UIPadding", {
+		PaddingTop = UDim.new(0, 14),
+		PaddingBottom = UDim.new(0, 14),
+		PaddingLeft = UDim.new(0, 16),
+		PaddingRight = UDim.new(0, 16),
+		Parent = cardFrame,
+	})
+	local list = Theme.List(cardFrame, 8)
+	list.VerticalAlignment = Enum.VerticalAlignment.Top
+
+	local head = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 52), LayoutOrder = 1, ZIndex = 111, Parent = cardFrame })
+	iconBadge = Theme.IconBadge(head, "🐔", 52, C.Gold, { ZIndex = 112 })
+	stepLabel = Theme.Label({
+		Text = "",
+		Font = Theme.FontBlack,
+		TextColor3 = C.Muted,
+		Size = UDim2.new(1, -64, 0, 16),
+		Position = UDim2.fromOffset(64, 2),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		MaxTextSize = 12,
+		ZIndex = 112,
+		Parent = head,
+	})
+	titleLabel = Theme.Label({
+		Text = "",
+		Font = Theme.FontBlack,
+		TextColor3 = C.Gold,
+		Size = UDim2.new(1, -64, 0, 30),
+		Position = UDim2.fromOffset(64, 20),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		MaxTextSize = 22,
+		ZIndex = 112,
+		Parent = head,
+	})
+
+	local barBg = Theme.New("Frame", { BackgroundColor3 = Color3.fromRGB(16, 13, 24), Size = UDim2.new(1, 0, 0, 6), LayoutOrder = 2, ZIndex = 111, Parent = cardFrame })
+	Theme.Corner(barBg, 3)
+	progressFill = Theme.New("Frame", { BackgroundColor3 = C.Gold, Size = UDim2.fromScale(0, 1), ZIndex = 112, Parent = barBg })
+	Theme.Corner(progressFill, 3)
+
+	bodyLabel = Theme.New("TextLabel", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Font = Theme.Font,
+		TextSize = Theme.IsTouch and 19 or 17,
+		TextWrapped = true,
+		RichText = true,
+		TextColor3 = C.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		LayoutOrder = 3,
+		ZIndex = 111,
+		Parent = cardFrame,
+	})
+
+	waitLabel = Theme.Label({
+		Text = "⏳ Выполните действие — обучение продолжится само",
+		Font = Theme.FontBold,
+		TextColor3 = C.Gold,
+		Size = UDim2.new(1, 0, 0, 18),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		MaxTextSize = 14,
+		LayoutOrder = 4,
+		ZIndex = 111,
+		Parent = cardFrame,
+	})
+
+	local buttonsRow = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 5, ZIndex = 111, Parent = cardFrame })
+	skipAllButton = Theme.New("TextButton", {
+		Text = "Пропустить обучение",
+		Font = Theme.FontBold,
+		TextColor3 = C.Muted,
+		TextSize = 15,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(190, 44),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 112,
+		Parent = buttonsRow,
+	})
+	skipAllButton.Activated:Connect(function()
+		Theme.Click()
+		finish(false)
+	end)
+	skipStepButton = Theme.Button({
+		Text = "Пропустить шаг",
+		Color = C.PanelLight,
+		Size = UDim2.fromOffset(170, 40),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 0, 0.5, 0),
+		MaxTextSize = 15,
+		ZIndex = 112,
+		Parent = buttonsRow,
+		OnClick = function()
+			showStep(stepIndex + 1)
+		end,
+	})
+	nextButton = Theme.Button({
+		Text = "Дальше ▸",
+		Color = C.Green,
+		Size = UDim2.fromOffset(190, 42),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 0, 0.5, 0),
+		MaxTextSize = 17,
+		ZIndex = 112,
+		Parent = buttonsRow,
+		OnClick = function()
+			showStep(stepIndex + 1)
+		end,
+	})
+end
+
+function Tutorial.Init(app: any, hud: any, windows: any, overlayGui: ScreenGui, scaleObj: UIScale)
+	App = app
+	Hud = hud
+	Windows = windows
+	overlay = overlayGui
+	overlayScale = scaleObj
+	build()
+
+	-- Автозапуск для новых игроков.
+	local checked = false
+	App.OnState(function(state: any)
+		if checked then
+			return
+		end
+		checked = true
+		if state.TutorialDone ~= true then
+			task.delay(2.5, function()
+				if not active then
+					Tutorial.Start(false)
+				end
+			end)
+		end
+	end)
+	player.CharacterAdded:Connect(function()
+		-- после респавна дорожку нужно привязать к новому персонажу
+		if active then
+			local step = STEPS[stepIndex]
+			if step and step.World then
+				task.wait(1)
+				showStep(stepIndex)
+			end
+		end
+	end)
+end
+
+return Tutorial

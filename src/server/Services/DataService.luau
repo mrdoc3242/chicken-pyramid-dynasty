@@ -74,6 +74,7 @@ function DataService.Default(): any
 		ExtendCredits = 0,
 		BankedSteps = 0,
 		RoyaltySkipCredits = 0,
+		TutorialDone = false,
 		ProcessedReceipts = {},
 		Stats = {
 			EggsHatched = 0,

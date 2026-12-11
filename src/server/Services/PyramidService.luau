@@ -41,6 +41,85 @@ local function rowCFrame(origin: CFrame, tier: number, row: number): CFrame
 	return origin * CFrame.new(0, y, z)
 end
 
+local SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+
+-- Одноразовый всплеск частиц в точке.
+local function burst(position: Vector3, color: Color3, texture: string, count: number, speed: number, size: number, parent: Instance)
+	local holder = Instance.new("Part")
+	holder.Name = "Burst"
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.one
+	holder.CFrame = CFrame.new(position)
+	holder.Parent = parent
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Texture = texture
+	emitter.Rate = 0
+	emitter.Lifetime = NumberRange.new(0.8, 1.6)
+	emitter.Speed = NumberRange.new(speed * 0.5, speed)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Acceleration = Vector3.new(0, texture == SMOKE and 2 or -6, 0)
+	emitter.Color = ColorSequence.new(color)
+	emitter.LightEmission = texture == SPARKLE and 1 or 0
+	emitter.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, texture == SMOKE and 0.4 or 0), NumberSequenceKeypoint.new(1, 1) })
+	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, size * (texture == SMOKE and 2 or 0.2)) })
+	emitter.Parent = holder
+	emitter:Emit(count)
+	task.delay(3, function()
+		holder:Destroy()
+	end)
+end
+
+-- Полупрозрачный «контур» будущей пирамиды: показывает цель стройки.
+local function ghostFolder(session: any): Folder?
+	if not session.Plot then
+		return nil
+	end
+	local model: Model = session.Plot.Model
+	local folder = model:FindFirstChild("PyramidGhost") :: Folder?
+	if not folder then
+		local f = Instance.new("Folder")
+		f.Name = "PyramidGhost"
+		f.Parent = model
+		folder = f
+	end
+	return folder
+end
+
+local function renderGhost(session: any)
+	local folder = ghostFolder(session)
+	if not folder then
+		return
+	end
+	local data = session.Data
+	for tier = 1, TIERS do
+		local name = string.format("G%02d", tier)
+		local existing = folder:FindFirstChild(name) :: BasePart?
+		local show = tier > data.PyramidTier
+		if show and not existing then
+			local n = TIERS + 1 - tier
+			local g = Instance.new("Part")
+			g.Name = name
+			g.Anchored = true
+			g.CanCollide = false
+			g.CanQuery = false
+			g.CanTouch = false
+			g.CastShadow = false
+			g.Material = Enum.Material.ForceField
+			g.Color = Color3.fromRGB(255, 214, 120)
+			g.Size = Vector3.new(n * BLOCK, BLOCK, n * BLOCK)
+			g.CFrame = session.Plot.PyramidOrigin * CFrame.new(0, (tier - 1) * BLOCK + BLOCK / 2, 0)
+			g.Parent = folder
+		elseif not show and existing then
+			existing:Destroy()
+		end
+	end
+end
+
 local function playBlockSound(parent: BasePart)
 	local sound = Instance.new("Sound")
 	sound.SoundId = Config.Sounds.Block
@@ -93,6 +172,11 @@ local function makeRow(session: any, tier: number, row: number, animate: boolean
 		})
 		tween:Play()
 		playBlockSound(p)
+		tween.Completed:Once(function()
+			if p.Parent then
+				burst(p.Position - Vector3.new(0, BLOCK / 2, 0), Color3.fromRGB(230, 205, 160), SMOKE, 8, 6, 1.5, p)
+			end
+		end)
 	else
 		p.CFrame = target
 		p.Transparency = (style.Material == Enum.Material.Glass and tier ~= TIERS) and 0.25 or 0
@@ -133,6 +217,7 @@ function PyramidService.Render(session: any, animate: boolean)
 	for _, leftover in existing do
 		leftover:Destroy()
 	end
+	renderGhost(session)
 end
 
 -- Мгновенно перекрашивает все ряды (смена материала после нового круга).
@@ -144,6 +229,10 @@ end
 function PyramidService.Clear(session: any)
 	if session.Plot then
 		session.Plot.PyramidFolder:ClearAllChildren()
+		local ghost = session.Plot.Model:FindFirstChild("PyramidGhost")
+		if ghost then
+			ghost:Destroy()
+		end
 	end
 end
 
@@ -175,6 +264,8 @@ function PyramidService.AddSteps(session: any, steps: number)
 	if data.PyramidTier > tierBefore then
 		S.Players.Notify(session.Player, string.format("Ярус %d/%d достроен!", data.PyramidTier, TIERS), "gold")
 		S.Players.Fx(session.Player, "TierUp", { Tier = data.PyramidTier })
+		local tierTop = session.Plot.PyramidOrigin * CFrame.new(0, data.PyramidTier * BLOCK + 1, 0)
+		burst(tierTop.Position, Color3.fromRGB(255, 215, 90), SPARKLE, 70, 22, 1.4, session.Plot.Model)
 		S.Chickens.RefreshMainModel(session)
 	end
 	S.Players.MarkDirty(session)

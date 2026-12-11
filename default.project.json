@@ -23,6 +23,17 @@
       "$properties": {
         "RespectFilteringEnabled": true
       }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "ClockTime": 14.6,
+        "Brightness": 3,
+        "GlobalShadows": true,
+        "ShadowSoftness": 0.25,
+        "EnvironmentDiffuseScale": 1,
+        "EnvironmentSpecularScale": 1
+      }
     }
   }
 }

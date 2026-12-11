@@ -121,6 +121,25 @@ local function refreshNestPrompt(session: any, key: string)
 		prompt.Enabled = count > 0
 		prompt.ActionText = string.format("Собрать яйца (%d)", count)
 	end
+	-- Подсветка гнезда и счётчик яиц над ним
+	local ring = nest:FindFirstChild("ReadyRing") :: BasePart?
+	if ring then
+		local count = #session.NestEggs[key]
+		ring.Transparency = count > 0 and 0.55 or 1
+		local fx = ring:FindFirstChild("ReadySparkle") :: ParticleEmitter?
+		if fx then
+			fx.Enabled = count > 0
+		end
+	end
+	local gui = nest:FindFirstChild("EggCount") :: BillboardGui?
+	if gui then
+		local count = #session.NestEggs[key]
+		gui.Enabled = count > 0
+		local label = gui:FindFirstChild("Count", true) :: TextLabel?
+		if label then
+			label.Text = string.format("🥚 x%d", count)
+		end
+	end
 end
 
 local function nestSpotCFrame(session: any, key: string, index: number): CFrame
@@ -226,6 +245,11 @@ function ChickenService.Collect(session: any, key: string): (boolean, string?)
 		return false, "Рюкзак полон (" .. Config.Inventory.MaxEggs .. "). Продайте или освободите место."
 	end
 	playSoundAt(nestPart(session, key), Config.Sounds.Collect, 0.6)
+	local ring = nestPart(session, key):FindFirstChild("ReadyRing")
+	local fx = ring and ring:FindFirstChild("ReadySparkle") :: ParticleEmitter?
+	if fx then
+		fx:Emit(30)
+	end
 	S.Players.Fx(session.Player, "EggCollected", { Count = collected })
 	return true, string.format("Собрано яиц: %d", collected)
 end
@@ -332,10 +356,7 @@ function ChickenService.Cleanup(session: any)
 		session.NestEggs[key] = {}
 		destroyModel(session, key)
 		if session.Plot then
-			local prompt = nestPart(session, key):FindFirstChild("CollectPrompt") :: ProximityPrompt?
-			if prompt then
-				prompt.Enabled = false
-			end
+			refreshNestPrompt(session, key)
 		end
 	end
 	if session.Plot then
@@ -579,6 +600,11 @@ function ChickenService.Start()
 			end
 		end
 	end)
+end
+
+-- Мгновенная кладка основной курицы (первое яйцо в обучении).
+function ChickenService.LayNow(session: any)
+	layEgg(session, "main")
 end
 
 -- Для отладки в Studio: мгновенная кладка.

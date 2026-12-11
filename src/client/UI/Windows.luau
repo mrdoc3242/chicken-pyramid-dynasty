@@ -2,9 +2,11 @@
 -- Окна: Рюкзак, Прилавок, Династия, Магазин, «Письмо счастья», выбор после покупки,
 -- предложение «Продлить жизнь», панель отладки (только Studio).
 
+local CollectionService = game:GetService("CollectionService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,20 +40,43 @@ local function act(name: string, payload: any?, silentSuccess: boolean?): (boole
 	return ok, data
 end
 
-local function section(parent: Instance, text: string, order: number)
+local function tag(inst: Instance, name: string)
+	CollectionService:AddTag(inst, name)
+end
+
+local function section(parent: Instance, icon: string, text: string, order: number)
+	local holder = Theme.New("Frame", {
+		Name = "Section",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -8, 0, 32),
+		LayoutOrder = order,
+		ZIndex = 21,
+		Parent = parent,
+	})
+	Theme.Label({ Text = icon, Size = UDim2.fromOffset(26, 26), Position = UDim2.fromOffset(0, 3), ZIndex = 22, Parent = holder })
 	Theme.Label({
 		Text = text,
 		Font = Theme.FontBlack,
 		TextColor3 = C.Gold,
-		Size = UDim2.new(1, 0, 0, 28),
+		Size = UDim2.new(1, -34, 0, 26),
+		Position = UDim2.fromOffset(32, 3),
 		TextXAlignment = Enum.TextXAlignment.Left,
-		LayoutOrder = order,
-		MaxTextSize = 22,
-		Parent = parent,
+		MaxTextSize = 20,
+		ZIndex = 22,
+		Parent = holder,
+	})
+	Theme.New("Frame", {
+		BorderSizePixel = 0,
+		BackgroundColor3 = C.Gold,
+		BackgroundTransparency = 0.75,
+		Size = UDim2.new(1, 0, 0, 1),
+		Position = UDim2.new(0, 0, 1, -1),
+		ZIndex = 22,
+		Parent = holder,
 	})
 end
 
-local function card(parent: Instance, height: number, order: number): Frame
+local function card(parent: Instance, height: number, order: number, accent: Color3?): Frame
 	local f = Theme.New("Frame", {
 		Size = UDim2.new(1, -8, 0, height),
 		BackgroundColor3 = C.Panel,
@@ -59,8 +84,34 @@ local function card(parent: Instance, height: number, order: number): Frame
 		ZIndex = 21,
 		Parent = parent,
 	})
+	Theme.Corner(f, 12)
+	Theme.Stroke(f, accent or C.Stroke, 1.5, accent and 0.2 or 0.5)
+	Theme.Gradient(f, Color3.new(1, 1, 1), Color3.fromRGB(200, 195, 215))
+	return f
+end
+
+local function hint(parent: Instance, text: string, order: number?, height: number?)
+	local f = Theme.New("Frame", {
+		Name = "Hint",
+		Size = UDim2.new(1, -8, 0, height or 44),
+		BackgroundColor3 = Color3.fromRGB(46, 58, 92),
+		BackgroundTransparency = 0.25,
+		LayoutOrder = order or 0,
+		ZIndex = 21,
+		Parent = parent,
+	})
 	Theme.Corner(f, 10)
-	Theme.Stroke(f, C.Gold, 1, 0.6)
+	Theme.Label({ Text = "💡", Size = UDim2.fromOffset(24, 24), Position = UDim2.new(0, 10, 0.5, -12), ZIndex = 22, Parent = f })
+	Theme.Label({
+		Text = text,
+		TextColor3 = Color3.fromRGB(220, 228, 255),
+		Size = UDim2.new(1, -50, 1, -10),
+		Position = UDim2.fromOffset(42, 5),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		MaxTextSize = 14,
+		ZIndex = 22,
+		Parent = f,
+	})
 	return f
 end
 
@@ -75,6 +126,31 @@ local function listedEggIds(state: any): { [string]: string }
 	return out
 end
 
+local function rarityTag(parent: Instance, egg: any, y: number)
+	local rarity = GameData.Rarities[egg.Rarity]
+	local color = Theme.RarityColor(egg.Rarity)
+	local pill = Theme.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, y),
+		Size = UDim2.fromOffset(110, 20),
+		BackgroundColor3 = color,
+		BackgroundTransparency = 0.15,
+		ZIndex = 22,
+		Parent = parent,
+	})
+	Theme.Corner(pill, 10)
+	local dark = egg.Rarity == "Deathbed"
+	Theme.Label({
+		Text = rarity and rarity.Name or egg.Rarity,
+		Font = Theme.FontBlack,
+		TextColor3 = dark and C.Text or Color3.fromRGB(40, 30, 20),
+		Size = UDim2.new(1, -8, 1, -4),
+		Position = UDim2.fromOffset(4, 2),
+		ZIndex = 23,
+		Parent = pill,
+	})
+end
+
 local function renderInventory()
 	local w = windows.Inventory
 	local state = App.State
@@ -82,75 +158,124 @@ local function renderInventory()
 		return
 	end
 	clear(w.Content)
-	local top = Theme.New("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1, ZIndex = 21, Parent = w.Content })
+	local top = Theme.New("Frame", { Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1, ZIndex = 21, Parent = w.Content })
 	Theme.Label({
-		Text = string.format("Рюкзак: <b>%d / %d</b> · Купленные яйца можно вылупить или поставить в Музей", #state.Inventory, state.InventoryMax),
-		Size = UDim2.new(1, -170, 1, 0),
+		Text = string.format("Яиц в рюкзаке: <b>%d / %d</b>", #state.Inventory, state.InventoryMax),
+		Font = Theme.FontBold,
+		Size = UDim2.new(1, -190, 0, 22),
+		Position = UDim2.fromOffset(4, 0),
 		TextXAlignment = Enum.TextXAlignment.Left,
-		MaxTextSize = 17,
+		MaxTextSize = 18,
+		ZIndex = 22,
+		Parent = top,
+	})
+	Theme.Label({
+		Text = "Свои яйца продавайте на прилавке, купленные — вылупляйте или ставьте в Музей.",
+		TextColor3 = C.Muted,
+		Size = UDim2.new(1, -190, 0, 18),
+		Position = UDim2.fromOffset(4, 22),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		MaxTextSize = 13,
 		ZIndex = 22,
 		Parent = top,
 	})
 	Theme.Button({
-		Text = "Собрать всё",
-		Size = UDim2.fromOffset(160, 36),
-		Position = UDim2.new(1, -160, 0, 2),
+		Text = "🧺 Собрать из гнёзд",
+		Size = UDim2.fromOffset(180, 38),
+		Position = UDim2.new(1, -180, 0, 2),
 		ZIndex = 22,
+		MaxTextSize = 16,
+		Tooltip = "Забирает яйца из всех гнёзд, если вы рядом со своим участком.",
 		Parent = top,
 		OnClick = function()
 			act("CollectAll")
 		end,
 	})
 
-	local scroll = Theme.Scroll(w.Content, { Size = UDim2.new(1, 0, 1, -48), Position = UDim2.fromOffset(0, 48) })
+	local scroll = Theme.Scroll(w.Content, { Size = UDim2.new(1, 0, 1, -50), Position = UDim2.fromOffset(0, 50) })
 	Theme.New("UIGridLayout", {
-		CellSize = UDim2.fromOffset(160, 236),
-		CellPadding = UDim2.fromOffset(8, 8),
+		CellSize = UDim2.fromOffset(158, 238),
+		CellPadding = UDim2.fromOffset(10, 10),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = scroll,
 	})
 	local listed = listedEggIds(state)
 	if #state.Inventory == 0 then
-		Theme.Label({ Text = "Пока пусто. Курица несёт яйца в гнездо — подойдите и соберите их.", TextColor3 = C.Muted, Size = UDim2.fromOffset(500, 40), Parent = scroll })
+		local empty = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(158, 238), ZIndex = 21, Parent = scroll })
+		Theme.Label({ Text = "🌾", Size = UDim2.fromOffset(60, 60), Position = UDim2.new(0.5, -30, 0, 40), ZIndex = 22, Parent = empty })
+		Theme.Label({
+			Text = "Пока пусто.\nКурица несёт яйца в гнездо — подойдите к нему и нажмите E.",
+			TextColor3 = C.Muted,
+			Size = UDim2.new(1, 0, 0, 80),
+			Position = UDim2.fromOffset(0, 110),
+			MaxTextSize = 15,
+			ZIndex = 22,
+			Parent = empty,
+		})
 	end
+	local taggedBooth = false
 	for i, egg in state.Inventory do
+		local accent = egg.IsRoyalty and C.Gold or (listed[egg.EggId] and C.Green or nil)
 		local f = Theme.New("Frame", { BackgroundColor3 = C.Panel, LayoutOrder = i, ZIndex = 21, Parent = scroll })
-		Theme.Corner(f, 12)
-		Theme.Stroke(f, egg.IsRoyalty and C.Gold or C.Muted, egg.IsRoyalty and 3 or 1, egg.IsRoyalty and 0 or 0.6)
-		local icon = Theme.EggIcon(f, egg.Rarity, UDim2.fromOffset(48, 62), egg.IsRoyalty)
+		Theme.Corner(f, 14)
+		Theme.Stroke(f, accent or C.Stroke, accent and 2.5 or 1.5, accent and 0 or 0.5)
+		Theme.Gradient(f, Color3.new(1, 1, 1), Color3.fromRGB(200, 195, 215))
+		-- подложка под яйцом в цвет редкости
+		local glow = Theme.New("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 8),
+			Size = UDim2.fromOffset(74, 74),
+			BackgroundColor3 = Theme.RarityColor(egg.Rarity),
+			BackgroundTransparency = 0.8,
+			ZIndex = 21,
+			Parent = f,
+		})
+		Theme.New("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = glow })
+		local icon = Theme.EggIcon(f, egg.Rarity, UDim2.fromOffset(46, 60), egg.IsRoyalty)
 		icon.AnchorPoint = Vector2.new(0.5, 0)
-		icon.Position = UDim2.new(0.5, 0, 0, 8)
-		Theme.Label({ Text = egg.DisplayName, Font = Theme.FontBold, Size = UDim2.new(1, -10, 0, 34), Position = UDim2.fromOffset(5, 72), MaxTextSize = 15, ZIndex = 22, Parent = f })
+		icon.Position = UDim2.new(0.5, 0, 0, 15)
+		rarityTag(f, egg, 84)
+		local title = egg.IsRoyalty and "Яйцо Роялти" or (egg.Rarity == "Deathbed" or egg.Rarity == "Apex") and GameData.GetEggDisplayName(egg) or string.format("Ярус %d", egg.Tier)
+		Theme.Label({ Text = title, Font = Theme.FontBold, Size = UDim2.new(1, -12, 0, 18), Position = UDim2.fromOffset(6, 108), MaxTextSize = 15, ZIndex = 22, Parent = f })
 		local line2: string
 		if egg.Purchased then
 			line2 = "Куплено у " .. tostring(egg.PurchasedFrom)
 		elseif egg.MaxPrice then
-			line2 = string.format("Цена: %d–%d R$", egg.MinPrice, egg.MaxPrice)
+			line2 = string.format("Цена %d–%d R$", egg.MinPrice, egg.MaxPrice)
 		else
-			line2 = string.format("Цена: от %d R$", egg.MinPrice)
+			line2 = string.format("Цена от %d R$", egg.MinPrice)
 		end
-		Theme.Label({ Text = line2, TextColor3 = C.Muted, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 106), MaxTextSize = 13, ZIndex = 22, Parent = f })
-		Theme.Label({ Text = string.format("Род: %s · пок. %d", egg.CreatorName, egg.Generation or 1), TextColor3 = C.Muted, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 124), MaxTextSize = 13, ZIndex = 22, Parent = f })
+		Theme.Label({ Text = line2, TextColor3 = C.Muted, Size = UDim2.new(1, -12, 0, 16), Position = UDim2.fromOffset(6, 128), MaxTextSize = 13, ZIndex = 22, Parent = f })
+		local status: string
+		local statusColor = C.Muted
 		if egg.IsRoyalty then
-			Theme.Label({ Text = "Роялти → " .. egg.AncestorName, TextColor3 = C.Gold, Font = Theme.FontBold, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 142), MaxTextSize = 13, ZIndex = 22, Parent = f })
+			status = "Роялти → " .. egg.AncestorName
+			statusColor = C.Gold
 		elseif listed[egg.EggId] then
-			Theme.Label({ Text = "На витрине", TextColor3 = C.Green, Font = Theme.FontBold, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 142), MaxTextSize = 13, ZIndex = 22, Parent = f })
+			status = "✔ На витрине"
+			statusColor = C.Green
+		else
+			status = string.format("Род %s · пок. %d", egg.CreatorName, egg.Generation or 1)
 		end
-		local b1, b2
+		Theme.Label({ Text = status, Font = Theme.FontBold, TextColor3 = statusColor, Size = UDim2.new(1, -12, 0, 16), Position = UDim2.fromOffset(6, 146), MaxTextSize = 12, ZIndex = 22, Parent = f })
 		if egg.Purchased then
-			b1 = Theme.Button({ Text = "Вылупить", Color = C.Green, Size = UDim2.new(1, -12, 0, 30), Position = UDim2.fromOffset(6, 164), MaxTextSize = 15, ZIndex = 22, Parent = f, OnClick = function()
+			Theme.Button({ Text = "🐣 Вылупить", Color = C.Green, Size = UDim2.new(1, -14, 0, 30), Position = UDim2.fromOffset(7, 166), MaxTextSize = 14, ZIndex = 22, Parent = f, Tooltip = "Курица-наследник поселится в гнезде и будет нести яйца для вас.", OnClick = function()
 				act("Hatch", egg.EggId)
 			end })
-			b2 = Theme.Button({ Text = "В музей", Color = C.PanelLight, Size = UDim2.new(1, -12, 0, 30), Position = UDim2.fromOffset(6, 199), MaxTextSize = 15, ZIndex = 22, Parent = f, OnClick = function()
+			Theme.Button({ Text = "🏛 В музей", Color = C.PanelLight, Size = UDim2.new(1, -14, 0, 30), Position = UDim2.fromOffset(7, 201), MaxTextSize = 14, ZIndex = 22, Parent = f, OnClick = function()
 				act("Museum", egg.EggId)
 			end })
 		else
-			b1 = Theme.Button({ Text = "На прилавок", Size = UDim2.new(1, -12, 0, 30), Position = UDim2.fromOffset(6, 164), MaxTextSize = 15, ZIndex = 22, Parent = f, OnClick = function()
+			local toBooth = Theme.Button({ Text = "🏪 На прилавок", Size = UDim2.new(1, -14, 0, 30), Position = UDim2.fromOffset(7, 166), MaxTextSize = 14, ZIndex = 22, Parent = f, OnClick = function()
 				App.Open("Booth", egg.EggId)
 			end })
+			if not taggedBooth then
+				taggedBooth = true
+				tag(toBooth, "Tut_ToBooth")
+			end
 			local confirm = false
 			local discard: TextButton
-			discard = Theme.Button({ Text = "Отпустить", Color = C.PanelLight, Size = UDim2.new(1, -12, 0, 30), Position = UDim2.fromOffset(6, 199), MaxTextSize = 15, ZIndex = 22, Parent = f, OnClick = function()
+			discard = Theme.Button({ Text = "Отпустить", Color = C.PanelLight, Size = UDim2.new(1, -14, 0, 30), Position = UDim2.fromOffset(7, 201), MaxTextSize = 14, ZIndex = 22, Parent = f, OnClick = function()
 				if not confirm then
 					confirm = true
 					discard.Text = "Точно?"
@@ -166,10 +291,7 @@ local function renderInventory()
 				end
 				act("DiscardEgg", egg.EggId)
 			end })
-			b2 = discard
 		end
-		local _ = b1
-		local _ = b2
 	end
 end
 
@@ -179,6 +301,7 @@ end
 local rowState: { [string]: { EggId: string?, ItemType: string, IdText: string } } = {}
 local fetchedItems: { any } = {}
 local focusedSlot = "1"
+local boothHelpOpen = false
 
 local function slotKeys(): { string }
 	return { "1", "2", "3", "4", "5", "P" }
@@ -218,6 +341,20 @@ local function findEgg(state: any, eggId: string?): any
 	return nil
 end
 
+local function fieldCaption(parent: Instance, text: string, x: number, width: number)
+	Theme.Label({
+		Text = text,
+		Font = Theme.FontBold,
+		TextColor3 = C.Muted,
+		Size = UDim2.fromOffset(width, 14),
+		Position = UDim2.fromOffset(x, 44),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		MaxTextSize = 12,
+		ZIndex = 22,
+		Parent = parent,
+	})
+end
+
 local function renderBooth(preselectEggId: string?)
 	local w = windows.Booth
 	local state = App.State
@@ -251,20 +388,62 @@ local function renderBooth(preselectEggId: string?)
 	end
 
 	clear(w.Content)
-	Theme.Label({
-		Text = "Создайте <b>Gamepass</b> или <b>футболку</b> в Creator Hub с ценой не ниже минимума яйца и вставьте её ID. Roblox удерживает <b>30% комиссии</b>, средства поступают в Pending Robux по правилам Roblox. Продажи зависят от покупателей и не гарантированы.",
-		Size = UDim2.new(1, 0, 0, 52),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = C.Muted,
-		MaxTextSize = 15,
-		ZIndex = 22,
-		Parent = w.Content,
-	})
+	local scroll = Theme.Scroll(w.Content)
+	Theme.List(scroll, 8)
+	local order = 0
+	local function nextOrder(): number
+		order += 1
+		return order
+	end
 
-	local offsetY = 58
+	-- Пояснение + кнопка справки
+	local info = card(scroll, 64, nextOrder(), C.Gold)
+	Theme.Label({ Text = "🏷", Size = UDim2.fromOffset(30, 30), Position = UDim2.new(0, 10, 0.5, -15), ZIndex = 22, Parent = info })
+	Theme.Label({
+		Text = "Яйцо продаётся через <b>ваш Gamepass или футболку</b>. Покупатель платит Robux вам, а пирамида растёт. Roblox удерживает <b>30% комиссии</b>, продажи не гарантированы.",
+		Size = UDim2.new(1, -230, 1, -12),
+		Position = UDim2.fromOffset(46, 6),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		MaxTextSize = 14,
+		ZIndex = 22,
+		Parent = info,
+	})
+	Theme.Button({
+		Text = boothHelpOpen and "Скрыть справку" or "❓ Как создать товар",
+		Color = C.Purple,
+		Size = UDim2.fromOffset(170, 38),
+		Position = UDim2.new(1, -180, 0.5, -19),
+		MaxTextSize = 14,
+		ZIndex = 22,
+		Parent = info,
+		OnClick = function()
+			boothHelpOpen = not boothHelpOpen
+			renderBooth(nil)
+		end,
+	})
+	if boothHelpOpen then
+		local help = card(scroll, 150, nextOrder(), C.Purple)
+		Theme.Label({
+			Text = table.concat({
+				"<b>1.</b> Откройте <b>create.roblox.com</b> → «Creations» → любая ваша игра → «Monetization» → «Passes».",
+				"<b>2.</b> Создайте пропуск, включите «Item for Sale» и задайте цену <b>не ниже минимума яйца</b> (видно в рюкзаке).",
+				"<b>3.</b> Скопируйте числовой ID пропуска (он в адресе страницы) и вставьте в поле «ID товара».",
+				"Вместо пропуска можно продать свою <b>футболку</b> (T-Shirt). Каждый товар покупается один раз, поэтому заведите несколько.",
+				state.IsStudio and "<font color=\"#FFC846\">В Studio для проверки впишите в поле ID слово test.</font>" or "",
+			}, "\n"),
+			Size = UDim2.new(1, -24, 1, -14),
+			Position = UDim2.fromOffset(12, 7),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			MaxTextSize = 14,
+			ZIndex = 22,
+			Parent = help,
+		})
+	end
+
 	if state.AutoFetch then
-		local fetchRow = Theme.New("Frame", { Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, offsetY), BackgroundTransparency = 1, ZIndex = 21, Parent = w.Content })
-		Theme.Button({ Text = "Подтянуть мои товары", Size = UDim2.fromOffset(210, 36), ZIndex = 22, Parent = fetchRow, OnClick = function()
+		local fetchRow = Theme.New("Frame", { Size = UDim2.new(1, -8, 0, 40), BackgroundTransparency = 1, LayoutOrder = nextOrder(), ZIndex = 21, Parent = scroll })
+		Theme.Button({ Text = "🔄 Подтянуть мои товары", Size = UDim2.fromOffset(220, 36), ZIndex = 22, MaxTextSize = 15, Parent = fetchRow, OnClick = function()
 			local ok, data = act("AutoFetchItems")
 			if ok and type(data) == "table" then
 				fetchedItems = data
@@ -272,8 +451,8 @@ local function renderBooth(preselectEggId: string?)
 			end
 		end })
 		local chipsFrame = Theme.New("ScrollingFrame", {
-			Size = UDim2.new(1, -220, 1, 0),
-			Position = UDim2.fromOffset(220, 0),
+			Size = UDim2.new(1, -230, 1, 0),
+			Position = UDim2.fromOffset(230, 0),
 			BackgroundTransparency = 1,
 			ScrollBarThickness = 4,
 			CanvasSize = UDim2.new(),
@@ -285,10 +464,10 @@ local function renderBooth(preselectEggId: string?)
 		Theme.List(chipsFrame, 6, true, Enum.HorizontalAlignment.Left)
 		for _, item in fetchedItems do
 			Theme.Button({
-				Text = string.format("%s · R$ %d", item.Type == "GamePass" and "GP" or "TS", item.Price),
+				Text = string.format("%s · R$ %d", item.Type == "GamePass" and "Пропуск" or "Футболка", item.Price),
 				Color = C.PanelLight,
-				Size = UDim2.fromOffset(120, 32),
-				MaxTextSize = 14,
+				Size = UDim2.fromOffset(140, 32),
+				MaxTextSize = 13,
 				ZIndex = 23,
 				Parent = chipsFrame,
 				OnClick = function()
@@ -300,13 +479,10 @@ local function renderBooth(preselectEggId: string?)
 				end,
 			})
 		end
-		offsetY += 46
 	end
 
-	local scroll = Theme.Scroll(w.Content, { Size = UDim2.new(1, 0, 1, -offsetY), Position = UDim2.fromOffset(0, offsetY) })
-	Theme.List(scroll, 8)
-
-	for order, key in keys do
+	local taggedRow = false
+	for _, key in keys do
 		local numeric = tonumber(key)
 		local locked = numeric ~= nil and numeric > state.BoothSlots
 		local listing = state.Listings[key]
@@ -322,16 +498,27 @@ local function renderBooth(preselectEggId: string?)
 			current.IdText = listing.ItemId > 0 and tostring(listing.ItemId) or "test"
 		end
 
-		local row = card(scroll, 92, order)
-		if focusedSlot == key then
-			(row:FindFirstChildOfClass("UIStroke") :: UIStroke).Transparency = 0
+		local accent: Color3? = nil
+		if listing then
+			accent = C.Green
+		elseif focusedSlot == key and not locked then
+			accent = C.Gold
 		end
+		local row = card(scroll, locked and 50 or 104, nextOrder(), accent)
+		if locked then
+			row.BackgroundTransparency = 0.4
+		end
+		if not taggedRow and not locked and key ~= "P" then
+			taggedRow = true
+			tag(row, "Tut_BoothRow")
+		end
+		Theme.IconBadge(row, key == "P" and "🏺" or key, 30, key == "P" and C.Gold or C.PanelLight, { Position = UDim2.fromOffset(10, 9), ZIndex = 22 })
 		Theme.Label({
 			Text = key == "P" and "Пьедестал" or ("Слот " .. key),
-			Font = Theme.FontBold,
+			Font = Theme.FontBlack,
 			TextColor3 = key == "P" and C.Gold or C.Text,
-			Size = UDim2.fromOffset(96, 30),
-			Position = UDim2.fromOffset(8, 8),
+			Size = UDim2.fromOffset(110, 26),
+			Position = UDim2.fromOffset(48, 11),
 			TextXAlignment = Enum.TextXAlignment.Left,
 			MaxTextSize = 17,
 			ZIndex = 22,
@@ -339,33 +526,33 @@ local function renderBooth(preselectEggId: string?)
 		})
 		local statusText: string
 		if locked then
-			statusText = "🔒 Нужен пропуск «VIP-прилавок»"
+			statusText = "🔒 Откроется с пропуском «VIP-прилавок»"
 		elseif listing then
 			local egg = findEgg(state, listing.EggId)
-			statusText = string.format("✅ Выставлено: %s · R$ %d%s", egg and egg.DisplayName or "яйцо", listing.Price, listing.Test and " (тест Studio)" or "")
+			statusText = string.format("✔ В продаже: %s · R$ %d%s", egg and egg.DisplayName or "яйцо", listing.Price, listing.Test and " (тест Studio)" or "")
 		else
-			statusText = key == "P" and "Только Предсмертное яйцо / Яйцо Вершины" or "Пусто"
+			statusText = key == "P" and "Только для Предсмертного яйца и яиц Вершины" or "Пусто — заполните 3 шага ниже"
 		end
-		Theme.Label({ Text = statusText, TextColor3 = listing and C.Green or C.Muted, Size = UDim2.new(1, -20, 0, 22), Position = UDim2.fromOffset(10, 62), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = row })
+		Theme.Label({ Text = statusText, Font = listing and Theme.FontBold or Theme.Font, TextColor3 = listing and C.Green or C.Muted, Size = UDim2.new(1, -176, 0, 22), Position = UDim2.fromOffset(164, 13), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = row })
 
 		if not locked then
 			local eggs = eligibleEggs(state, key)
 			local selected = findEgg(state, current.EggId)
-			if not selected and #eggs > 0 and not listing then
-				selected = nil
-			end
 			local pickText = selected and selected.DisplayName or (#eggs > 0 and "Выбрать яйцо ▸" or "Нет подходящих яиц")
+			fieldCaption(row, "1 · ЯЙЦО", 10, 200)
 			Theme.Button({
 				Text = pickText,
 				Color = C.PanelLight,
-				Size = UDim2.fromOffset(230, 36),
-				Position = UDim2.fromOffset(104, 6),
-				MaxTextSize = 14,
+				Size = UDim2.fromOffset(204, 38),
+				Position = UDim2.fromOffset(10, 58),
+				MaxTextSize = 13,
 				ZIndex = 22,
+				Tooltip = "Нажимайте, чтобы перебирать подходящие яйца из рюкзака.",
 				Parent = row,
 				OnClick = function()
 					focusedSlot = key
 					if #eggs == 0 then
+						App.Toast("Нет подходящих яиц: соберите их в гнезде", "warn")
 						return
 					end
 					local index = 0
@@ -380,13 +567,15 @@ local function renderBooth(preselectEggId: string?)
 			})
 
 			local isRoyalty = selected and selected.IsRoyalty
+			fieldCaption(row, "2 · ТИП ТОВАРА", 222, 110)
 			local typeButton = Theme.Button({
-				Text = current.ItemType == "GamePass" and "Gamepass" or "T-Shirt",
+				Text = current.ItemType == "GamePass" and "🎫 Пропуск" or "👕 Футболка",
 				Color = current.ItemType == "GamePass" and C.Purple or C.Cold,
-				Size = UDim2.fromOffset(100, 36),
-				Position = UDim2.fromOffset(340, 6),
-				MaxTextSize = 15,
+				Size = UDim2.fromOffset(110, 38),
+				Position = UDim2.fromOffset(222, 58),
+				MaxTextSize = 14,
 				ZIndex = 22,
+				Tooltip = "Gamepass или футболка (T-Shirt), созданные вами.",
 				Parent = row,
 				OnClick = function()
 					focusedSlot = key
@@ -394,27 +583,34 @@ local function renderBooth(preselectEggId: string?)
 					renderBooth(nil)
 				end,
 			})
+			fieldCaption(row, "3 · ID ТОВАРА", 340, 160)
 			local idBox = Theme.New("TextBox", {
 				Text = isRoyalty and "товар предка" or current.IdText,
-				PlaceholderText = "ID товара",
+				PlaceholderText = "например 123456",
 				ClearTextOnFocus = false,
 				Font = Theme.Font,
 				TextScaled = true,
 				TextColor3 = C.Text,
-				PlaceholderColor3 = C.Muted,
-				BackgroundColor3 = C.Bg,
-				Size = UDim2.fromOffset(150, 36),
-				Position = UDim2.fromOffset(446, 6),
+				PlaceholderColor3 = Color3.fromRGB(130, 122, 150),
+				BackgroundColor3 = Color3.fromRGB(18, 15, 26),
+				Size = UDim2.fromOffset(160, 38),
+				Position = UDim2.fromOffset(340, 58),
 				ZIndex = 22,
 				TextEditable = not isRoyalty,
 				Parent = row,
 			})
 			Theme.Corner(idBox, 8)
-			Theme.Stroke(idBox, C.Muted, 1, 0.4)
+			local boxStroke = Theme.Stroke(idBox, C.Stroke, 1.5, 0.3)
 			Theme.New("UITextSizeConstraint", { MaxTextSize = 16, Parent = idBox })
-			Theme.Padding(idBox, 6)
+			Theme.Padding(idBox, 7)
 			idBox.Focused:Connect(function()
 				focusedSlot = key
+				boxStroke.Color = C.Gold
+				boxStroke.Transparency = 0
+			end)
+			idBox.FocusLost:Connect(function()
+				boxStroke.Color = C.Stroke
+				boxStroke.Transparency = 0.3
 			end)
 			idBox:GetPropertyChangedSignal("Text"):Connect(function()
 				if not isRoyalty then
@@ -426,16 +622,16 @@ local function renderBooth(preselectEggId: string?)
 			end
 
 			Theme.Button({
-				Text = "Выставить",
+				Text = listing and "Обновить" or "Выставить",
 				Color = C.Green,
-				Size = UDim2.fromOffset(110, 36),
-				Position = UDim2.fromOffset(602, 6),
+				Size = UDim2.fromOffset(listing and 104 or 190, 38),
+				Position = UDim2.fromOffset(508, 58),
 				MaxTextSize = 15,
 				ZIndex = 22,
 				Parent = row,
 				OnClick = function()
 					if not current.EggId then
-						App.Toast("Сначала выберите яйцо", "warn")
+						App.Toast("Сначала выберите яйцо (шаг 1)", "warn")
 						return
 					end
 					local ok = act("SetListing", {
@@ -453,8 +649,8 @@ local function renderBooth(preselectEggId: string?)
 				Theme.Button({
 					Text = "Снять",
 					Color = C.Red,
-					Size = UDim2.fromOffset(80, 26),
-					Position = UDim2.new(1, -88, 0, 58),
+					Size = UDim2.fromOffset(78, 38),
+					Position = UDim2.fromOffset(620, 58),
 					MaxTextSize = 14,
 					ZIndex = 22,
 					Parent = row,
@@ -472,6 +668,16 @@ end
 -- =====================================================================
 -- ДИНАСТИЯ
 -- =====================================================================
+local function statTile(parent: Instance, icon: string, color: Color3, caption: string, value: string, order: number)
+	local f = Theme.New("Frame", { BackgroundColor3 = C.Panel, LayoutOrder = order, ZIndex = 21, Parent = parent })
+	Theme.Corner(f, 12)
+	Theme.Stroke(f, C.Stroke, 1.5, 0.5)
+	Theme.Gradient(f, Color3.new(1, 1, 1), Color3.fromRGB(200, 195, 215))
+	Theme.IconBadge(f, icon, 36, color, { Position = UDim2.fromOffset(10, 12), ZIndex = 22 })
+	Theme.Label({ Text = caption, Font = Theme.FontBold, TextColor3 = C.Muted, Size = UDim2.new(1, -60, 0, 14), Position = UDim2.fromOffset(54, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 12, ZIndex = 22, Parent = f })
+	Theme.Label({ Text = value, Font = Theme.FontBlack, Size = UDim2.new(1, -60, 0, 24), Position = UDim2.fromOffset(54, 26), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = f })
+end
+
 local function renderDynasty()
 	local w = windows.Dynasty
 	local state = App.State
@@ -487,39 +693,45 @@ local function renderDynasty()
 		return order
 	end
 
-	section(scroll, "Ваша династия", nextOrder())
-	local stats = card(scroll, 150, nextOrder())
-	local chickenState = ({ Alive = "несётся", Finale = "на вершине!", Dead = "золотой памятник" } :: any)[state.Chicken.State] or state.Chicken.State
-	Theme.Label({
-		Text = table.concat({
-			string.format("<b>Титул:</b> %s · <b>Круг</b> %s (%s)", state.Title, state.CircleRoman, state.MaterialName),
-			string.format("<b>Курица:</b> %s — %s · снесла %d яиц", state.Chicken.Name, chickenState, state.Chicken.EggsLaid),
-			string.format("<b>Кладка:</b> 1 яйцо в %.1f с · <b>Продано яиц:</b> %d", state.LayInterval, state.EggsSold),
-			string.format("<b>Robux династии:</b> %s R$ (роялти: %s R$) · ≈ %s R$ после комиссии", GameData.FormatNumber(state.TotalRobuxEarned), GameData.FormatNumber(state.RoyaltyRobuxEarned), GameData.FormatNumber(state.TotalRobuxEarned * (1 - state.PlatformFee))),
-			string.format("<b>Вылуплено потомков из ваших яиц:</b> %d · <b>Яиц Роялти продано:</b> %d", state.AncestorData.DescendantsHatched, state.AncestorData.RoyaltyEggsSold),
-		}, "\n"),
-		Size = UDim2.new(1, -20, 1, -16),
-		Position = UDim2.fromOffset(10, 8),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		MaxTextSize = 16,
-		ZIndex = 22,
-		Parent = stats,
-	})
+	-- Шапка с титулом
+	local head = card(scroll, 70, nextOrder(), C.Gold)
+	Theme.IconBadge(head, "👑", 48, C.Gold, { Position = UDim2.fromOffset(12, 11), ZIndex = 22 })
+	Theme.Label({ Text = state.Title, Font = Theme.FontBlack, TextColor3 = C.Gold, Size = UDim2.new(1, -80, 0, 28), Position = UDim2.fromOffset(72, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 22, ZIndex = 22, Parent = head })
+	Theme.Label({ Text = string.format("Круг %s · пирамида из материала «%s» · ярус %d/%d", state.CircleRoman, state.MaterialName, state.PyramidTier, state.MaxTiers), TextColor3 = C.Muted, Size = UDim2.new(1, -80, 0, 20), Position = UDim2.fromOffset(72, 40), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = head })
 
-	section(scroll, "Гнёзда наследников", nextOrder())
+	local grid = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 136), LayoutOrder = nextOrder(), ZIndex = 21, Parent = scroll })
+	Theme.New("UIGridLayout", { CellSize = UDim2.new(1 / 3, -6, 0, 62), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
+	local chickenState = ({ Alive = "несётся", Finale = "на вершине!", Dead = "памятник" } :: any)[state.Chicken.State] or state.Chicken.State
+	statTile(grid, "🐔", C.GoldDark, "КУРИЦА", string.format("%s · %s", state.Chicken.Name, chickenState), 1)
+	statTile(grid, "⏱", C.Teal, "КЛАДКА", string.format("1 яйцо в %.0f с", state.LayInterval), 2)
+	statTile(grid, "🥚", C.PanelLight, "СНЕСЕНО ЯИЦ", tostring(state.Chicken.EggsLaid), 3)
+	statTile(grid, "🛒", Color3.fromRGB(240, 110, 80), "ПРОДАНО ЯИЦ", tostring(state.EggsSold), 4)
+	statTile(grid, "💰", C.Green, "ПРОДАЖИ (≈ ПОСЛЕ КОМИССИИ)", "R$ " .. GameData.FormatNumber(state.TotalRobuxEarned * (1 - state.PlatformFee)), 5)
+	statTile(grid, "🌳", C.Purple, "ПОТОМКИ / РОЯЛТИ", string.format("%d / R$ %s", state.AncestorData.DescendantsHatched, GameData.FormatNumber(state.RoyaltyRobuxEarned)), 6)
+
+	section(scroll, "🐣", "Гнёзда наследников", nextOrder())
 	for i = 1, 2 do
-		local c = card(scroll, 70, nextOrder())
 		local heir = state.Heirs[tostring(i)]
-		local text: string
-		if i > state.HeirSlots then
-			text = "🔒 Второе гнездо — пропуск «Второе гнездо» в Магазине"
-		elseif heir then
-			text = string.format("<b>%s</b> · род <b>%s</b> · поколение %d · снесла %d · до Яйца Роялти: %d", heir.Name, heir.AncestorName, heir.Generation, heir.EggsLaid, heir.NextRoyaltyIn)
-		else
-			text = "Свободно. Купите яйцо на чужом прилавке и выберите «Вылупить курицу»."
+		local locked = i > state.HeirSlots
+		local c = card(scroll, 66, nextOrder(), heir and C.Green or nil)
+		if locked then
+			c.BackgroundTransparency = 0.4
 		end
-		Theme.Label({ Text = text, Size = UDim2.new(1, -140, 1, -12), Position = UDim2.fromOffset(10, 6), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 15, ZIndex = 22, Parent = c })
+		Theme.IconBadge(c, locked and "🔒" or (heir and "🐔" or "🌾"), 40, heir and C.GoldDark or C.PanelLight, { Position = UDim2.fromOffset(10, 13), ZIndex = 22 })
+		local title: string
+		local sub: string
+		if locked then
+			title = "Второе гнездо закрыто"
+			sub = "Откройте пропуском «Второе гнездо» в Магазине."
+		elseif heir then
+			title = string.format("%s · род %s", heir.Name, heir.AncestorName)
+			sub = string.format("Поколение %d · снесла %d · до Яйца Роялти: %d", heir.Generation, heir.EggsLaid, heir.NextRoyaltyIn)
+		else
+			title = "Гнездо свободно"
+			sub = "Купите яйцо у другого игрока и выберите «Вылупить»."
+		end
+		Theme.Label({ Text = title, Font = Theme.FontBold, Size = UDim2.new(1, -190, 0, 22), Position = UDim2.fromOffset(60, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = c })
+		Theme.Label({ Text = sub, TextColor3 = C.Muted, Size = UDim2.new(1, -190, 0, 18), Position = UDim2.fromOffset(60, 34), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 13, ZIndex = 22, Parent = c })
 		if heir then
 			Theme.Button({ Text = "Отпустить", Color = C.Red, Size = UDim2.fromOffset(110, 34), Position = UDim2.new(1, -120, 0.5, -17), MaxTextSize = 14, ZIndex = 22, Parent = c, OnClick = function()
 				act("ReleaseHeir", i)
@@ -527,25 +739,27 @@ local function renderDynasty()
 		end
 	end
 
-	section(scroll, string.format("Музей яиц (%d / %d)", #state.Museum, state.MuseumMax), nextOrder())
+	section(scroll, "🏛", string.format("Музей яиц (%d / %d)", #state.Museum, state.MuseumMax), nextOrder())
 	if #state.Museum == 0 then
-		Theme.Label({ Text = "Купленные яйца можно выставить в Музее на участке.", TextColor3 = C.Muted, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = nextOrder(), MaxTextSize = 15, Parent = scroll })
+		hint(scroll, "Купленные яйца можно поставить на полку Музея на вашем участке — их увидят гости.", nextOrder(), 40)
 	end
 	for i, egg in state.Museum do
 		local c = card(scroll, 50, nextOrder())
-		Theme.Label({ Text = string.format("%s · от %s", egg.DisplayName, egg.CreatorName), Size = UDim2.new(1, -150, 1, -10), Position = UDim2.fromOffset(10, 5), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 15, ZIndex = 22, Parent = c })
+		local icon = Theme.EggIcon(c, egg.Rarity, UDim2.fromOffset(26, 34), egg.IsRoyalty)
+		icon.Position = UDim2.fromOffset(14, 8)
+		Theme.Label({ Text = string.format("%s · от %s", egg.DisplayName, egg.CreatorName), Size = UDim2.new(1, -190, 1, -10), Position = UDim2.fromOffset(52, 5), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 15, ZIndex = 22, Parent = c })
 		Theme.Button({ Text = "В рюкзак", Color = C.PanelLight, Size = UDim2.fromOffset(120, 32), Position = UDim2.new(1, -128, 0.5, -16), MaxTextSize = 14, ZIndex = 22, Parent = c, OnClick = function()
 			act("MuseumRemove", i)
 		end })
 	end
 
-	section(scroll, "Аллея памяти", nextOrder())
+	section(scroll, "🏆", "Аллея памяти", nextOrder())
 	if #state.Memorials == 0 then
-		Theme.Label({ Text = "Здесь появятся золотые памятники куриц, достигших вершины.", TextColor3 = C.Muted, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = nextOrder(), MaxTextSize = 15, Parent = scroll })
+		hint(scroll, "Здесь появятся золотые памятники куриц, которые поднялись на вершину пирамиды.", nextOrder(), 40)
 	end
 	for i = #state.Memorials, 1, -1 do
 		local m = state.Memorials[i]
-		local c = card(scroll, 40, nextOrder())
+		local c = card(scroll, 42, nextOrder(), C.Gold)
 		Theme.Label({
 			Text = string.format("🏆 <b>%s</b> — Круг %s (%s) · %s", m.Name, GameData.Roman(m.Circle), m.Material or "", os.date("%d.%m.%Y", m.Date)),
 			Size = UDim2.new(1, -20, 1, -8),
@@ -561,6 +775,17 @@ end
 -- =====================================================================
 -- МАГАЗИН
 -- =====================================================================
+local SHOP_ICONS: { [string]: { string | Color3 } } = {
+	VIP_Booth = { "🌟", Color3.fromRGB(255, 80, 210) },
+	Auto_Collect = { "🧺", Color3.fromRGB(110, 190, 110) },
+	Golden_Genes = { "🧬", Color3.fromRGB(255, 190, 50) },
+	Second_Chicken = { "🐓", Color3.fromRGB(240, 120, 80) },
+	Extend_Life = { "⏳", Color3.fromRGB(120, 170, 255) },
+	Server_Shout = { "📣", Color3.fromRGB(200, 90, 200) },
+	Server_Luck = { "🍀", Color3.fromRGB(70, 196, 116) },
+	Skip_Royalty_Slot = { "🎟", Color3.fromRGB(46, 196, 190) },
+}
+
 local function renderShop()
 	local w = windows.Shop
 	local state = App.State
@@ -574,15 +799,17 @@ local function renderShop()
 
 	local function shopCard(name: string, kind: string, id: number, order: number)
 		local text = Config.ShopText[name]
-		local c = card(scroll, 70, order)
-		Theme.Label({ Text = "<b>" .. text.Title .. "</b>", TextColor3 = C.Gold, Size = UDim2.new(1, -200, 0, 26), Position = UDim2.fromOffset(12, 6), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 18, ZIndex = 22, Parent = c })
-		Theme.Label({ Text = text.Desc, TextColor3 = C.Muted, Size = UDim2.new(1, -200, 0, 30), Position = UDim2.fromOffset(12, 34), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
 		local owned = kind == "pass" and state.Owns[name]
+		local c = card(scroll, 76, order, owned and C.Green or nil)
+		local iconDef = SHOP_ICONS[name]
+		Theme.IconBadge(c, (iconDef and iconDef[1] or "✨") :: string, 50, (iconDef and iconDef[2] or C.Purple) :: Color3, { Position = UDim2.fromOffset(12, 13), ZIndex = 22 })
+		Theme.Label({ Text = "<b>" .. text.Title .. "</b>", TextColor3 = C.Gold, Size = UDim2.new(1, -270, 0, 24), Position = UDim2.fromOffset(74, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 18, ZIndex = 22, Parent = c })
+		Theme.Label({ Text = text.Desc, TextColor3 = C.Muted, Size = UDim2.new(1, -270, 0, 32), Position = UDim2.fromOffset(74, 36), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, MaxTextSize = 14, ZIndex = 22, Parent = c })
 		local label: string
 		if owned then
 			label = "Есть ✓"
 		elseif id > 0 then
-			label = "Купить"
+			label = kind == "pass" and "Купить пропуск" or "Купить"
 		elseif isStudio then
 			label = kind == "pass" and "Вкл (Studio)" or "Тест (Studio)"
 		else
@@ -592,8 +819,8 @@ local function renderShop()
 			Text = label,
 			Color = owned and C.Green or C.Gold,
 			TextColor3 = owned and C.Text or C.Bg,
-			Size = UDim2.fromOffset(170, 40),
-			Position = UDim2.new(1, -182, 0.5, -20),
+			Size = UDim2.fromOffset(170, 42),
+			Position = UDim2.new(1, -182, 0.5, -21),
 			ZIndex = 22,
 			Parent = c,
 			OnClick = function()
@@ -617,26 +844,19 @@ local function renderShop()
 		end
 	end
 
-	section(scroll, "Пропуска", 1)
+	section(scroll, "🎫", "Пропуска (навсегда)", 1)
 	local order = 2
 	for _, name in { "VIP_Booth", "Auto_Collect", "Golden_Genes", "Second_Chicken" } do
 		shopCard(name, "pass", state.GamePasses[name] or 0, order)
 		order += 1
 	end
-	section(scroll, "Бусты", order)
+	section(scroll, "⚡", "Бусты (разовые)", order)
 	order += 1
 	for _, name in { "Extend_Life", "Server_Shout", "Server_Luck", "Skip_Royalty_Slot" } do
 		shopCard(name, "product", state.DevProducts[name] or 0, order)
 		order += 1
 	end
-	Theme.Label({
-		Text = "Покупки в магазине поддерживают развитие игры и улучшают игровой процесс. Они не влияют на решения других игроков о покупке яиц.",
-		TextColor3 = C.Muted,
-		Size = UDim2.new(1, -10, 0, 40),
-		LayoutOrder = order,
-		MaxTextSize = 14,
-		Parent = scroll,
-	})
+	hint(scroll, "Покупки в магазине ускоряют игру и поддерживают её развитие. Они не влияют на решения других игроков о покупке яиц.", order, 44)
 end
 
 -- =====================================================================
@@ -687,7 +907,7 @@ local function renderLetter()
 			TextColor3 = C.Parchment,
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.new(0.5, 0, 1, -4),
-			Size = UDim2.fromOffset(360, 50),
+			Size = UDim2.fromOffset(380, 52),
 			ZIndex = 22,
 			Parent = w.Content,
 			OnClick = function()
@@ -703,7 +923,7 @@ end
 -- =====================================================================
 -- ПОПАПЫ
 -- =====================================================================
-local function popup(name: string, title: string, size: Vector2): (Frame, Frame)
+local function popup(name: string, icon: string, title: string, size: Vector2): (Frame, Frame)
 	for _, c in popups:GetChildren() do
 		if c.Name == name then
 			c:Destroy()
@@ -712,56 +932,61 @@ local function popup(name: string, title: string, size: Vector2): (Frame, Frame)
 	local frame = Theme.New("Frame", {
 		Name = name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.42),
+		Position = UDim2.fromScale(0.5, 0.45),
 		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundColor3 = C.Bg,
 		ZIndex = 40,
 		Parent = popups,
 	})
-	Theme.Corner(frame, 16)
+	Theme.Corner(frame, 18)
 	Theme.Stroke(frame, C.Gold, 3)
-	Theme.Label({ Text = title, Font = Theme.FontBlack, TextColor3 = C.Gold, Size = UDim2.new(1, -20, 0, 36), Position = UDim2.fromOffset(10, 10), MaxTextSize = 24, ZIndex = 41, Parent = frame })
-	local content = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -24, 1, -60), Position = UDim2.fromOffset(12, 50), ZIndex = 41, Parent = frame })
+	Theme.Gradient(frame, Color3.new(1, 1, 1), Color3.fromRGB(175, 170, 195))
+	local badge = Theme.IconBadge(frame, icon, 64, C.Gold, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 0), ZIndex = 42 })
+	Theme.Label({ Text = title, Font = Theme.FontBlack, TextColor3 = C.Gold, Size = UDim2.new(1, -20, 0, 32), Position = UDim2.fromOffset(10, 36), MaxTextSize = 24, ZIndex = 41, Parent = frame })
+	local content = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -28, 1, -84), Position = UDim2.fromOffset(14, 74), ZIndex = 41, Parent = frame })
+	local scale = Theme.New("UIScale", { Scale = 0.7, Parent = frame })
+	TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	local _ = badge
 	return frame, content
 end
 
 function Windows.ShowHatchChoice(payload: any)
-	local frame, content = popup("HatchChoice", "Покупка подтверждена!", Vector2.new(480, 250))
+	local frame, content = popup("HatchChoice", "🎉", "Покупка подтверждена!", Vector2.new(500, 270))
 	Theme.Label({
-		Text = string.format("Вы приобрели <b>%s</b> у <b>%s</b>. Что сделать с яйцом?", tostring(payload.Name), tostring(payload.From)),
-		Size = UDim2.new(1, 0, 0, 60),
+		Text = string.format("Вы приобрели <b>%s</b> у <b>%s</b>.\nЧто сделать с яйцом?", tostring(payload.Name), tostring(payload.From)),
+		Size = UDim2.new(1, 0, 0, 54),
 		MaxTextSize = 18,
 		ZIndex = 42,
 		Parent = content,
 	})
-	local holder = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 50), Position = UDim2.fromOffset(0, 80), ZIndex = 42, Parent = content })
+	local holder = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 50), Position = UDim2.fromOffset(0, 66), ZIndex = 42, Parent = content })
 	Theme.List(holder, 8, true)
-	Theme.Button({ Text = "🐣 Вылупить курицу", Color = C.Green, Size = UDim2.fromOffset(170, 46), ZIndex = 43, Parent = holder, OnClick = function()
+	Theme.Button({ Text = "🐣 Вылупить", Color = C.Green, Size = UDim2.fromOffset(170, 48), ZIndex = 43, Parent = holder, OnClick = function()
 		if act("Hatch", payload.EggId) then
 			frame:Destroy()
 		end
 	end })
-	Theme.Button({ Text = "🏛 В музей", Size = UDim2.fromOffset(130, 46), ZIndex = 43, Parent = holder, OnClick = function()
+	Theme.Button({ Text = "🏛 В музей", Size = UDim2.fromOffset(140, 48), ZIndex = 43, Parent = holder, OnClick = function()
 		if act("Museum", payload.EggId) then
 			frame:Destroy()
 		end
 	end })
-	Theme.Button({ Text = "Позже", Color = C.PanelLight, Size = UDim2.fromOffset(110, 46), ZIndex = 43, Parent = holder, OnClick = function()
+	Theme.Button({ Text = "Позже", Color = C.PanelLight, Size = UDim2.fromOffset(110, 48), ZIndex = 43, Parent = holder, OnClick = function()
 		frame:Destroy()
 	end })
-	Theme.Label({ Text = "Вылупленная курица несёт яйца для вас, а каждое 5-е — Яйцо Роялти создателя рода.", TextColor3 = C.Muted, Size = UDim2.new(1, 0, 0, 36), Position = UDim2.fromOffset(0, 140), MaxTextSize = 14, ZIndex = 42, Parent = content })
+	Theme.Label({ Text = "Вылупленная курица несёт яйца для вас, а каждое 5-е — Яйцо Роялти создателя рода.", TextColor3 = C.Muted, Size = UDim2.new(1, 0, 0, 36), Position = UDim2.fromOffset(0, 128), MaxTextSize = 14, ZIndex = 42, Parent = content })
 end
 
 function Windows.ShowFinaleOffer(payload: any)
 	local state = App.State
-	local frame, content = popup("FinaleOffer", "Курица на вершине!", Vector2.new(480, 240))
-	local timerLabel = Theme.Label({ Text = "", Size = UDim2.new(1, 0, 0, 60), MaxTextSize = 18, ZIndex = 42, Parent = content })
+	local frame, content = popup("FinaleOffer", "👑", "Курица на вершине!", Vector2.new(500, 270))
+	local timerLabel = Theme.Label({ Text = "", Size = UDim2.new(1, 0, 0, 54), MaxTextSize = 18, ZIndex = 42, Parent = content })
 	local productId = state and state.DevProducts.Extend_Life or 0
 	local isStudio = state and state.IsStudio
 	Theme.Button({
 		Text = "⏳ Продлить жизнь (+3 яйца Вершины)",
-		Size = UDim2.new(1, -20, 0, 46),
-		Position = UDim2.fromOffset(10, 70),
+		Size = UDim2.new(1, -20, 0, 48),
+		Position = UDim2.fromOffset(10, 62),
 		ZIndex = 43,
 		Parent = content,
 		OnClick = function()
@@ -774,7 +999,7 @@ function Windows.ShowFinaleOffer(payload: any)
 			end
 		end,
 	})
-	Theme.Button({ Text = "Пусть уходит с честью", Color = C.PanelLight, Size = UDim2.new(1, -20, 0, 36), Position = UDim2.fromOffset(10, 124), ZIndex = 43, Parent = content, OnClick = function()
+	Theme.Button({ Text = "Пусть уходит с честью", Color = C.PanelLight, Size = UDim2.new(1, -20, 0, 38), Position = UDim2.fromOffset(10, 118), ZIndex = 43, Parent = content, OnClick = function()
 		frame:Destroy()
 	end })
 	task.spawn(function()
@@ -797,22 +1022,23 @@ end
 local function buildDebugPanel(gui: ScreenGui)
 	local panel = Theme.New("Frame", {
 		Name = "DebugPanel",
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 10, 1, -10),
-		Size = UDim2.fromOffset(200, 36),
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -10, 1, -10),
+		Size = UDim2.fromOffset(200, 38),
 		BackgroundColor3 = C.Bg,
 		BackgroundTransparency = 0.1,
 		ClipsDescendants = true,
+		ZIndex = 45,
 		Parent = gui,
 	})
 	Theme.Corner(panel, 10)
 	Theme.Stroke(panel, C.Purple, 2)
 	local expanded = false
-	Theme.Button({ Text = "🛠 Отладка Studio", Color = C.Purple, Size = UDim2.new(1, -8, 0, 30), Position = UDim2.fromOffset(4, 3), MaxTextSize = 15, Parent = panel, OnClick = function()
+	Theme.Button({ Text = "🛠 Отладка Studio", Color = C.Purple, Size = UDim2.new(1, -8, 0, 30), Position = UDim2.fromOffset(4, 4), MaxTextSize = 15, Parent = panel, OnClick = function()
 		expanded = not expanded
-		panel.Size = UDim2.fromOffset(200, expanded and 410 or 36)
+		panel.Size = UDim2.fromOffset(200, expanded and 420 or 38)
 	end })
-	local list = Theme.New("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(4, 38), Size = UDim2.new(1, -8, 1, -42), Parent = panel })
+	local list = Theme.New("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(4, 40), Size = UDim2.new(1, -8, 1, -44), Parent = panel })
 	Theme.List(list, 4)
 	local defs = {
 		{ "Снести яйца сейчас", "DebugLay" },
@@ -847,16 +1073,29 @@ function Windows.Open(name: string, arg: any?)
 	w.Open()
 end
 
+function Windows.IsOpen(name: string): boolean
+	local w = windows[name]
+	return w ~= nil and w.IsOpen()
+end
+
+function Windows.CloseAll()
+	for _, w in windows do
+		if w.IsOpen() then
+			w.Close()
+		end
+	end
+end
+
 function Windows.Init(app: any, gui: ScreenGui)
 	App = app
 	container = Theme.New("Frame", { Name = "Windows", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20, Parent = gui })
 	popups = Theme.New("Frame", { Name = "Popups", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 40, Parent = gui })
 
-	windows.Inventory = Theme.Window(container, "Inventory", "Рюкзак яиц", Vector2.new(720, 520))
-	windows.Booth = Theme.Window(container, "Booth", "Мой прилавок", Vector2.new(760, 560))
-	windows.Dynasty = Theme.Window(container, "Dynasty", "Зал Династии", Vector2.new(720, 540))
-	windows.Shop = Theme.Window(container, "Shop", "Магазин", Vector2.new(640, 560))
-	windows.Letter = Theme.Window(container, "Letter", "📜 Письмо счастья", Vector2.new(580, 500), "parchment")
+	windows.Inventory = Theme.Window(container, "Inventory", "Рюкзак яиц", Vector2.new(730, 540), nil, "🥚")
+	windows.Booth = Theme.Window(container, "Booth", "Мой прилавок", Vector2.new(760, 580), nil, "🏪")
+	windows.Dynasty = Theme.Window(container, "Dynasty", "Зал Династии", Vector2.new(720, 560), nil, "👑")
+	windows.Shop = Theme.Window(container, "Shop", "Магазин", Vector2.new(660, 580), nil, "✨")
+	windows.Letter = Theme.Window(container, "Letter", "Письмо счастья", Vector2.new(580, 500), "parchment", "📜")
 
 	renderers.Inventory = function()
 		renderInventory()
