@@ -28,7 +28,9 @@ export type PlotRecord = {
 	Model: Model,
 	CFrame: CFrame,
 	Booth: BoothRecord,
-	MainNest: BasePart,
+	Nests: { BasePart },
+	Beds: { BasePart },
+	ChickSign: BasePart,
 	Feeder: BasePart,
 	WashTub: BasePart,
 	BoardTitle: TextLabel,
@@ -327,7 +329,7 @@ local function buildNest(parent: Instance, name: string, cf: CFrame, label: stri
 		Enabled = false,
 	}, nest)
 	prompt:SetAttribute("Kind", "CollectNest")
-	if name == "MainNest" then
+	if name == "Nest_1" then
 		-- Тихое кудахтанье у главного гнезда
 		local ambience = Sounds.Make("ChickenAmbience", 0.22, nest)
 		ambience.Looped = true
@@ -440,6 +442,90 @@ local function buildWashTub(parent: Instance, cf: CFrame): BasePart
 	return tub
 end
 
+-- Грядка: земля с бортиками, подпись и подсказка «Посадить / Собрать».
+local function buildBed(parent: Instance, index: number, cf: CFrame): BasePart
+	local bed = make("Part", {
+		Name = "Bed_" .. index,
+		Size = Vector3.new(9, 1, 5.4),
+		CFrame = cf * CFrame.new(0, 0.5, 0),
+		Color = Color3.fromRGB(96, 66, 42),
+		Material = Enum.Material.Ground,
+	}, parent)
+	for _, z in { -2.9, 2.9 } do
+		make("Part", {
+			Name = "BedBorder",
+			Size = Vector3.new(9.6, 1.2, 0.4),
+			CFrame = cf * CFrame.new(0, 0.6, z),
+			Color = Color3.fromRGB(130, 92, 56),
+			Material = Enum.Material.WoodPlanks,
+		}, bed)
+	end
+	local gui = make("BillboardGui", {
+		Name = "Label",
+		Size = UDim2.fromOffset(170, 36),
+		StudsOffsetWorldSpace = Vector3.new(0, 5, 0),
+		LightInfluence = 0,
+		MaxDistance = 60,
+		Enabled = false,
+	}, bed)
+	local frame = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(26, 22, 36), BackgroundTransparency = 0.2 }, gui)
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, frame)
+	make("TextLabel", {
+		Name = "Text",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -12, 1, -6),
+		Position = UDim2.fromOffset(6, 3),
+		Font = Enum.Font.GothamBold,
+		TextScaled = true,
+		TextColor3 = Color3.new(1, 1, 1),
+		Text = "",
+	}, frame)
+	local prompt = make("ProximityPrompt", {
+		Name = "GardenPrompt",
+		ActionText = "Посадить",
+		ObjectText = "Грядка",
+		HoldDuration = 0.4,
+		MaxActivationDistance = 10,
+		RequiresLineOfSight = false,
+		Enabled = false,
+	}, bed)
+	prompt:SetAttribute("Kind", "Garden")
+	prompt:SetAttribute("Bed", index)
+	return bed
+end
+
+-- Табличка мини-игры.
+local function buildChickSign(parent: Instance, cf: CFrame): BasePart
+	for _, x in { -2.6, 2.6 } do
+		make("Part", {
+			Name = "SignLeg",
+			Size = Vector3.new(0.5, 4, 0.5),
+			CFrame = cf * CFrame.new(x, 2, 0),
+			Color = Color3.fromRGB(110, 76, 46),
+			Material = Enum.Material.Wood,
+		}, parent)
+	end
+	local board = make("Part", {
+		Name = "ChickSign",
+		Size = Vector3.new(6.4, 2.8, 0.3),
+		CFrame = cf * CFrame.new(0, 4.6, 0),
+		Color = Color3.fromRGB(30, 22, 16),
+	}, parent)
+	local t, body = surfaceText(board, Enum.NormalId.Front, "🐥 Сбежавшие цыплята", 30)
+	body.Text = "Поймайте цыплят за монеты!"
+	local _ = t
+	local prompt = make("ProximityPrompt", {
+		Name = "MiniGamePrompt",
+		ActionText = "Начать мини-игру",
+		ObjectText = "Сбежавшие цыплята",
+		HoldDuration = 0.3,
+		MaxActivationDistance = 12,
+		RequiresLineOfSight = false,
+	}, board)
+	prompt:SetAttribute("Kind", "MiniGame")
+	return board
+end
+
 local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
 	local plot = make("Model", { Name = "Plot_" .. index }, parent)
 	plot:SetAttribute("PlotIndex", index)
@@ -460,7 +546,9 @@ local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
 		Material = Enum.Material.Cobblestone,
 	}, plot)
 	buildBooth(plot, "Booth", cf * CFrame.new(0, 0, -40), false)
-	buildNest(plot, "MainNest", cf * CFrame.new(-22, 0, -12), "Гнездо")
+	buildNest(plot, "Nest_1", cf * CFrame.new(-22, 0, -12), "Гнездо")
+	buildNest(plot, "Nest_2", cf * CFrame.new(-38, 0, 12), "Гнездо")
+	buildNest(plot, "Nest_3", cf * CFrame.new(-22, 0, 18), "Гнездо")
 	buildFeeder(plot, cf * CFrame.new(-11, 0, -14))
 	buildWashTub(plot, cf * CFrame.new(-22, 0, 3))
 
@@ -482,11 +570,14 @@ local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
 	end
 	surfaceText(boardPart, Enum.NormalId.Front, "Ферма", 30)
 
-	-- Огородик на месте старой площадки
-	Decor.Flowers(plot, (cf * CFrame.new(14, 0, 14)).Position, 10)
-	Decor.Flowers(plot, (cf * CFrame.new(26, 0, 24)).Position, 8)
-	Decor.Bush(plot, (cf * CFrame.new(20, 0, 30)).Position)
-	Decor.HayBale(plot, cf * CFrame.new(24, 0, 8) * CFrame.Angles(0, math.rad(15), 0))
+	-- Огород: грядки для удобрения из протухших яиц
+	for i, x in { 12, 24, 36 } do
+		buildBed(plot, i, cf * CFrame.new(x, 0, 16))
+	end
+	Decor.HayBale(plot, cf * CFrame.new(24, 0, 28) * CFrame.Angles(0, math.rad(15), 0))
+
+	-- Табличка мини-игры «Сбежавшие цыплята»
+	buildChickSign(plot, cf * CFrame.new(14, 0, -28))
 
 	make("Part", {
 		Name = "SpawnPoint",
@@ -744,7 +835,9 @@ function MapBuilder.Build(): { Plots: { PlotRecord }, VipBooths: { BoothRecord }
 			Model = plot,
 			CFrame = cf,
 			Booth = booth,
-			MainNest = plot:FindFirstChild("MainNest") :: BasePart,
+			Nests = { plot:FindFirstChild("Nest_1") :: BasePart, plot:FindFirstChild("Nest_2") :: BasePart, plot:FindFirstChild("Nest_3") :: BasePart },
+			Beds = { plot:FindFirstChild("Bed_1") :: BasePart, plot:FindFirstChild("Bed_2") :: BasePart, plot:FindFirstChild("Bed_3") :: BasePart },
+			ChickSign = plot:FindFirstChild("ChickSign") :: BasePart,
 			Feeder = plot:FindFirstChild("Feeder") :: BasePart,
 			WashTub = plot:FindFirstChild("WashTub") :: BasePart,
 			BoardTitle = boardTitle,

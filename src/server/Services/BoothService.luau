@@ -166,6 +166,38 @@ local function makeBillboard(parent: BasePart, lines: { string }, studsOffset: n
 	return gui
 end
 
+-- Рисунок владельца на яйце: пиксельная сетка над витриной.
+local function makeDrawingBillboard(parent: BasePart, drawing: string)
+	local w, h = Config.Egg.DrawWidth, Config.Egg.DrawHeight
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Drawing"
+	gui.Size = UDim2.fromOffset(w * 6 + 8, h * 6 + 8)
+	gui.StudsOffset = Vector3.new(0, 6.6, 0)
+	gui.MaxDistance = 45
+	gui.LightInfluence = 0
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.fromScale(1, 1)
+	frame.BackgroundColor3 = Color3.fromRGB(250, 244, 228)
+	frame.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.35, 0)
+	corner.Parent = frame
+	for y = 0, h - 1 do
+		for x = 0, w - 1 do
+			local d = string.byte(drawing, y * w + x + 1) - 48
+			if d > 0 then
+				local px = Instance.new("Frame")
+				px.BorderSizePixel = 0
+				px.BackgroundColor3 = Config.Egg.Palette[d]
+				px.Size = UDim2.fromScale(1 / w * 0.92, 1 / h * 0.92)
+				px.Position = UDim2.fromScale(0.04 + x / w * 0.92, 0.04 + y / h * 0.92)
+				px.Parent = frame
+			end
+		end
+	end
+	gui.Parent = parent
+end
+
 local function renderBooth(booth: any, session: any?)
 	clearDisplay(booth)
 	if not session then
@@ -194,6 +226,9 @@ local function renderBooth(booth: any, session: any?)
 				string.format("R$ %d%s", listing.Price, listing.Test and " (тест)" or ""),
 				"Продаёт " .. session.Player.DisplayName,
 			}, 3.4)
+			if egg.Drawing then
+				makeDrawingBillboard(shell, egg.Drawing)
+			end
 			local prompt = Instance.new("ProximityPrompt")
 			prompt.Name = "BuyPrompt"
 			prompt.ActionText = string.format("Купить за R$ %d", listing.Price)
@@ -264,16 +299,14 @@ function BoothService.UpdateBoard(session: any)
 		return
 	end
 	local data = session.Data
-	local chicken = data.Chicken
-	local chickenLine: string
-	if chicken then
-		chickenLine = string.format("<b>Курица:</b> %s · яиц %d/%d · %s", chicken.Name, chicken.EggsLaid, chicken.MaxEggs, S.Chickens.StatusText(chicken))
-	else
-		chickenLine = "<b>Курица:</b> нет — вылупите из яйца"
+	local count = 0
+	for _ in data.Chickens do
+		count += 1
 	end
 	local text = table.concat({
-		chickenLine,
-		string.format("<b>Корм:</b> %d порц.", data.Feed),
+		string.format("<b>Куриц:</b> %d из %d гнёзд", count, S.Chickens.NestCount(session)),
+		string.format("<b>Корм:</b> %d порц. · <b>удобрение:</b> %d", data.Feed, data.Fertilizer),
+		string.format("<b>Монеты:</b> %s", GameData.FormatNumber(data.Coins)),
 		string.format("<b>Яиц в рюкзаке:</b> %d", #data.Inventory),
 		string.format("<b>Снесено яиц:</b> %d", data.EggsLaid),
 		string.format("<b>Продано яиц:</b> %d", data.EggsSold),
@@ -595,6 +628,26 @@ function BoothService.Start()
 				ok, msg = S.Chickens.Wash(session)
 			end
 			S.Players.Notify(player, msg or "", ok and "success" or "warn")
+		elseif kind == "Garden" or kind == "MiniGame" then
+			local target = prompt.Parent :: Instance
+			local plotModel = target and target.Parent
+			if not (session.Plot and plotModel == session.Plot.Model) then
+				S.Players.Notify(player, "Это ферма другого игрока", "warn")
+				return
+			end
+			local ok, msg
+			if kind == "Garden" then
+				local bed = prompt:GetAttribute("Bed")
+				if type(bed) ~= "number" then
+					return
+				end
+				ok, msg = S.Farm.OnGardenPrompt(session, bed)
+			else
+				ok, msg = S.MiniGame.Start(session)
+			end
+			S.Players.Notify(player, msg or "", ok and "success" or "warn")
+		elseif kind == "CatchChick" then
+			S.MiniGame.Catch(session, prompt)
 		end
 	end)
 end

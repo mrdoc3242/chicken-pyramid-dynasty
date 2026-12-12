@@ -39,6 +39,7 @@ DataService.RandomChickenName = randomChickenName
 
 -- Новая курица (вылупляется из яйца). Корм и чистота — на каждое яйцо отдельно.
 function DataService.NewChicken(extraEggs: number?): any
+	local now = os.time()
 	return {
 		Name = randomChickenName(),
 		EggsLaid = 0,
@@ -47,30 +48,41 @@ function DataService.NewChicken(extraEggs: number?): any
 		Progress = 0, -- секунды к следующему яйцу
 		Fed = false,
 		Clean = false,
-		HatchedAt = os.time(),
-		LastTick = os.time(),
+		HungrySince = now, -- с этого момента курица голодная (12 ч без корма = смерть)
+		HatchedAt = now,
+		LastTick = now,
 	}
 end
 
 function DataService.Default(): any
 	return {
-		Version = 2,
+		Version = 3,
 		TotalRobuxEarned = 0,
 		EggsSold = 0,
 		EggsLaid = 0,
 		NextEggSerial = 1,
 		Inventory = {},
 		Listings = {},
-		Chicken = nil, -- у новичка ничего нет
+		Chickens = {}, -- [слот гнезда "1".."3"] = курица; у новичка пусто
 		Feed = 0, -- порции корма на складе
-		ExtraEggCredits = 0, -- «Крепкая курица», купленная без живой курицы
+		ExtraEggCredits = 0, -- «Крепкая курица», купленная без подходящей курицы
+		Coins = Config.Farm.StartCoins,
+		Fertilizer = 0,
+		Upgrades = {}, -- [Id] = true
+		Garden = {}, -- [номер грядки] = { PlantedAt = os.time() }
+		Daily = { LastDay = 0, Streak = 0 },
+		Quests = { Day = 0, List = {} },
 		TutorialDone = false,
 		ProcessedReceipts = {},
 		Stats = {
 			ChickensHatched = 0,
 			ChickensRetired = 0,
+			ChickensStarved = 0,
 			EggsBought = 0,
+			EggsRotted = 0,
 			FeedBought = 0,
+			ChicksCaught = 0,
+			Harvests = 0,
 		},
 	}
 end
@@ -82,6 +94,22 @@ local function reconcile(data: any, template: any)
 			data[key] = deepCopy(value)
 		elseif type(value) == "table" and type(data[key]) == "table" and next(value) ~= nil and #value == 0 then
 			reconcile(data[key], value)
+		end
+	end
+end
+
+-- Перенос сохранений первой версии новой концепции (одна курица в поле Chicken).
+local function migrate(data: any)
+	if data.Chicken then
+		data.Chickens = data.Chickens or {}
+		if not data.Chickens["1"] then
+			data.Chickens["1"] = data.Chicken
+		end
+		data.Chicken = nil
+	end
+	for _, c in data.Chickens do
+		if c.HungrySince == nil then
+			c.HungrySince = os.time()
 		end
 	end
 end
@@ -125,6 +153,7 @@ function DataService.Load(userId: number): (any?, string?)
 		local existing = memoryProfiles[userId]
 		local data = existing and deepCopy(existing) or DataService.Default()
 		reconcile(data, DataService.Default())
+		migrate(data)
 		return data, nil
 	end
 
@@ -152,6 +181,7 @@ function DataService.Load(userId: number): (any?, string?)
 		end)
 		if ok and loaded then
 			reconcile(loaded, DataService.Default())
+			migrate(loaded)
 			return loaded, nil
 		end
 		if not ok then

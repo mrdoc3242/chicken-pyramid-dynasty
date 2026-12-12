@@ -360,14 +360,35 @@ function MarketService.Init(services: any)
 		return true, payload .. ": " .. (session.Owns[payload] and "вкл" or "выкл")
 	end))
 	P.RegisterAction("DebugReset", studioOnly(function(session): ...any
+		S.MiniGame.Cleanup(session)
 		S.Chickens.Cleanup(session)
+		S.Farm.Cleanup(session)
 		session.Data = S.Data.Default()
 		session.Data.TutorialDone = true
-		session.NestEggs = {}
+		session.MiniGameReadyAt = nil
 		S.Chickens.Setup(session)
+		S.Farm.Setup(session)
 		S.Booths.Render(session)
 		P.MarkDirty(session)
 		return true, "Прогресс сброшен"
+	end))
+	P.RegisterAction("DebugAgeEggs", studioOnly(function(session): ...any
+		return S.Chickens.DebugAgeEggs(session)
+	end))
+	P.RegisterAction("DebugStarve", studioOnly(function(session): ...any
+		return S.Chickens.DebugStarve(session)
+	end))
+	P.RegisterAction("DebugCoins", studioOnly(function(session): ...any
+		S.Farm.AddCoins(session, 1000, "Тест")
+		session.Data.Fertilizer += 3
+		S.Farm.Refresh(session)
+		return true, "+1000 монет и +3 удобрения"
+	end))
+	P.RegisterAction("DebugNewDay", studioOnly(function(session): ...any
+		session.Data.Daily.LastDay -= 1
+		session.Data.Quests.Day = -1
+		P.MarkDirty(session)
+		return true, "Наступил новый день"
 	end))
 end
 

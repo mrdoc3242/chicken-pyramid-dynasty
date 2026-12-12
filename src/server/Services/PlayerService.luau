@@ -91,8 +91,11 @@ function PlayerService.MarkDirty(session: any)
 	end)
 end
 
-local function eggForClient(egg: any): any
+local function eggForClient(session: any, egg: any): any
 	return {
+		RotAt = S.Chickens.RotAt(egg),
+		Drawing = egg.Drawing,
+		CanDraw = S.Chickens.CanDraw(session, egg),
 		EggId = egg.EggId,
 		CreatorName = egg.CreatorName,
 		CreatorUserId = egg.CreatorUserId,
@@ -106,22 +109,36 @@ function PlayerService.BuildSnapshot(session: any): any
 	local data = session.Data
 	local inventory = {}
 	for _, egg in data.Inventory do
-		table.insert(inventory, eggForClient(egg))
+		table.insert(inventory, eggForClient(session, egg))
 	end
-	local chicken: any = nil
-	local c = data.Chicken
-	if c then
-		chicken = {
-			Name = c.Name,
-			EggsLaid = c.EggsLaid,
-			MaxEggs = c.MaxEggs,
-			Upgraded = c.Upgraded == true,
-			Fed = c.Fed == true,
-			Clean = c.Clean == true,
-			Progress = c.Progress,
-			-- Время (серверное), когда созреет яйцо, если курица сыта и чистая.
-			ReadyAt = if S.Chickens.CanLay(c) then os.time() + (S.Chickens.LayInterval() - c.Progress) else 0,
-		}
+	local chickens = {}
+	for _, slot in { "1", "2", "3" } do
+		local c = data.Chickens[slot]
+		if c then
+			table.insert(chickens, {
+				Slot = slot,
+				Name = c.Name,
+				EggsLaid = c.EggsLaid,
+				MaxEggs = c.MaxEggs,
+				Upgraded = c.Upgraded == true,
+				Fed = c.Fed == true,
+				Clean = c.Clean == true,
+				-- Серверное время, когда созреет яйцо (0 — пока не сыта/не чистая).
+				ReadyAt = if S.Chickens.CanLay(c) then os.time() + (S.Chickens.LayInterval() - c.Progress) else 0,
+				-- Серверное время голодной смерти (0 — сыта).
+				StarveAt = if c.Fed then 0 else S.Chickens.StarveAt(c),
+			})
+		end
+	end
+	local beds = {}
+	for i = 1, 3 do
+		local state, progress = S.Farm.BedState(session, i)
+		local plant = data.Garden[tostring(i)]
+		table.insert(beds, {
+			State = state,
+			Progress = progress,
+			RipeAt = if plant then plant.PlantedAt + GameData.Seconds("GrowTime") else 0,
+		})
 	end
 	return {
 		UserId = session.UserId,
@@ -133,11 +150,22 @@ function PlayerService.BuildSnapshot(session: any): any
 		Listings = data.Listings,
 		BoothSlots = S.Booths.SlotCount(session),
 		Owns = session.Owns,
-		Chicken = chicken,
+		Chickens = chickens,
+		NestSlots = S.Chickens.NestCount(session),
+		Coins = data.Coins,
+		Fertilizer = data.Fertilizer,
+		Upgrades = data.Upgrades,
+		Beds = beds,
+		BedCount = S.Farm.BedCount(session),
+		Rewards = S.Rewards.Snapshot(session),
+		MiniGame = S.MiniGame.Snapshot(session),
+		ServerTime = os.time(),
+		StarveTime = GameData.Seconds("StarveTime"),
+		RotTime = GameData.Seconds("RotTime"),
 		Feed = data.Feed,
 		ExtraEggCredits = data.ExtraEggCredits,
 		Stats = data.Stats,
-		NestCount = #session.NestEggs,
+		NestCount = S.Chickens.NestEggCount(session),
 		TutorialDone = data.TutorialDone == true,
 		LayInterval = S.Chickens.LayInterval(),
 		BaseEggs = Config.Chicken.BaseEggs,
@@ -237,7 +265,7 @@ local function onPlayerAdded(player: Player)
 		Loaded = false,
 		Owns = {},
 		NestEggs = {},
-		ChickenModel = nil,
+		ChickenModels = nil,
 	}
 	Sessions[player] = session
 
@@ -271,6 +299,7 @@ local function onPlayerAdded(player: Player)
 
 	S.Booths.Sanitize(session)
 	S.Chickens.Setup(session)
+	S.Farm.Setup(session)
 	S.Booths.AssignVip(session)
 	S.Booths.Render(session)
 
@@ -301,6 +330,8 @@ local function onPlayerRemoving(player: Player)
 	session.Left = true
 	if session.Loaded then
 		S.Chickens.Cleanup(session)
+		S.Farm.Cleanup(session)
+		S.MiniGame.Cleanup(session)
 		S.Booths.Cleanup(session)
 		if session.Plot then
 			session.Plot.Model:SetAttribute("OwnerUserId", nil)
