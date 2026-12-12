@@ -99,7 +99,7 @@ function DataService.Init(_services: any)
 		DataService.Mode = "Memory"
 		store = nil
 		inboxStore = nil
-		warn("[ChickenPyramid] DataStore недоступен, включён режим памяти (прогресс не сохранится): " .. tostring(err))
+		warn("[HenHaven] DataStore недоступен, включён режим памяти (прогресс не сохранится): " .. tostring(err))
 	else
 		DataService.Mode = "DataStore"
 	end
@@ -156,7 +156,7 @@ function DataService.Load(userId: number): (any?, string?)
 		end
 		if not ok then
 			lastErr = tostring(err)
-			warn(string.format("[ChickenPyramid] Ошибка загрузки %d (попытка %d): %s", userId, attempt, tostring(err)))
+			warn(string.format("[HenHaven] Ошибка загрузки %d (попытка %d): %s", userId, attempt, tostring(err)))
 		elseif lockedByOther then
 			lastErr = "Профиль открыт на другом сервере"
 		end
@@ -195,11 +195,11 @@ function DataService.Save(userId: number, data: any, release: boolean?): boolean
 		end)
 	end)
 	if not ok then
-		warn("[ChickenPyramid] Ошибка сохранения " .. userId .. ": " .. tostring(err))
+		warn("[HenHaven] Ошибка сохранения " .. userId .. ": " .. tostring(err))
 		return false
 	end
 	if stolen then
-		warn("[ChickenPyramid] Профиль " .. userId .. " занят другим сервером, сохранение пропущено")
+		warn("[HenHaven] Профиль " .. userId .. " занят другим сервером, сохранение пропущено")
 		return false
 	end
 	return true
@@ -233,7 +233,7 @@ function DataService.AddToInbox(userId: number, delta: InboxDelta): boolean
 		end)
 	end)
 	if not ok then
-		warn("[ChickenPyramid] Inbox write failed: " .. tostring(err))
+		warn("[HenHaven] Inbox write failed: " .. tostring(err))
 	end
 	return ok
 end
@@ -266,7 +266,7 @@ function DataService.ClaimInbox(userId: number): InboxDelta?
 		end)
 	end)
 	if not ok then
-		warn("[ChickenPyramid] Inbox claim failed: " .. tostring(err))
+		warn("[HenHaven] Inbox claim failed: " .. tostring(err))
 		return nil
 	end
 	return claimed

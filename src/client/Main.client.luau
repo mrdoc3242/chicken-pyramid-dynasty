@@ -1,5 +1,5 @@
 --!strict
--- Chicken Pyramid — клиентская точка входа.
+-- Hen Haven — клиентская точка входа.
 -- Весь интерфейс генерируется скриптом (адаптивно для ПК, мобильных и консолей).
 
 local Players = game:GetService("Players")
@@ -59,12 +59,12 @@ end
 -- ---------------------------------------------------------------------
 -- ScreenGui + адаптивный масштаб
 -- ---------------------------------------------------------------------
-local existing = playerGui:FindFirstChild("ChickenPyramidUI")
+local existing = playerGui:FindFirstChild("HenHavenUI")
 if existing then
 	existing:Destroy()
 end
 local gui = Theme.New("ScreenGui", {
-	Name = "ChickenPyramidUI",
+	Name = "HenHavenUI",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = false,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
@@ -74,12 +74,12 @@ local gui = Theme.New("ScreenGui", {
 local uiScale = Theme.New("UIScale", { Parent = gui }) :: UIScale
 
 -- Отдельный слой поверх интерфейса: подсказки и обучение.
-local existingOverlay = playerGui:FindFirstChild("ChickenPyramidOverlay")
+local existingOverlay = playerGui:FindFirstChild("HenHavenOverlay")
 if existingOverlay then
 	existingOverlay:Destroy()
 end
 local overlay = Theme.New("ScreenGui", {
-	Name = "ChickenPyramidOverlay",
+	Name = "HenHavenOverlay",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = false,
 	DisplayOrder = 10,

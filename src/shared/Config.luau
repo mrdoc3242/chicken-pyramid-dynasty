@@ -1,5 +1,5 @@
 --!strict
--- Chicken Pyramid: Dynasty of Fortune
+-- Hen Haven (Куриный рай)
 -- Главный конфиг игры. Все балансные числа и ID монетизации находятся здесь.
 
 local Config = {}
@@ -44,8 +44,8 @@ Config.ShopText = {
 -- =====================================================================
 Config.Data = {
 	-- v2: новая концепция (курица на 5 яиц), старые сохранения v1 не подхватываются.
-	StoreName = "ChickenPyramid_Players_v2",
-	InboxStoreName = "ChickenPyramid_Inbox_v2",
+	StoreName = "HenHaven_Players_v2",
+	InboxStoreName = "HenHaven_Inbox_v2",
 	AutosaveInterval = 60,
 	SessionLockTimeout = 150, -- сек: чужая блокировка старше этого считается брошенной
 	LoadRetries = 6,
@@ -163,7 +163,7 @@ Config.Map = {
 	PlotSize = 100,
 	PlotRadius = 165,
 	SquareSize = 130,
-	ExistingMapName = "ChickenPyramidMap",
+	ExistingMapName = "HenHavenMap",
 }
 
 return Config

@@ -1,7 +1,7 @@
 --!strict
 -- Процедурная генерация карты: торговая площадь (MarketSquare), VIP-стенды,
 -- 6 участков с гнездом, кормушкой, корытом для мытья, прилавком и табло фермы.
--- Если в Workspace уже есть ChickenPyramidMap с той же структурой имён — используется она.
+-- Если в Workspace уже есть HenHavenMap с той же структурой имён — используется она.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -466,7 +466,7 @@ local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
 
 	-- Табло фермы
 	local boardPart = make("Part", {
-		Name = "DynastyBoard",
+		Name = "FarmBoard",
 		Size = Vector3.new(16, 10, 0.6),
 		CFrame = cf * CFrame.new(-36, 7, -26),
 		Color = Color3.fromRGB(30, 22, 16),
@@ -736,7 +736,7 @@ function MapBuilder.Build(): { Plots: { PlotRecord }, VipBooths: { BoothRecord }
 		local plot = plotsFolder:FindFirstChild("Plot_" .. i) :: Model
 		local base = plot:FindFirstChild("Base") :: BasePart
 		local cf = base.CFrame * CFrame.new(0, 1, 0)
-		local boardTitle, boardBody = boardLabels(plot:FindFirstChild("DynastyBoard") :: BasePart)
+		local boardTitle, boardBody = boardLabels(plot:FindFirstChild("FarmBoard") :: BasePart)
 
 		local booth = resolveBooth(plot:FindFirstChild("Booth") :: Model, false)
 		table.insert(plotsOut, {

@@ -1,5 +1,5 @@
 --!strict
--- Chicken Pyramid — серверная точка входа.
+-- Hen Haven — серверная точка входа.
 
 local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -36,4 +36,4 @@ S.Chickens.Start()
 S.Booths.Start()
 S.Players.Start()
 
-print(string.format("[ChickenPyramid] Сервер запущен. Режим данных: %s. Участков: %d.", S.Data.Mode, #S.Plots))
+print(string.format("[HenHaven] Сервер запущен. Режим данных: %s. Участков: %d.", S.Data.Mode, #S.Plots))

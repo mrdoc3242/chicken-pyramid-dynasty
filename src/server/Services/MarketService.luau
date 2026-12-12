@@ -239,14 +239,14 @@ local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	local name = productById[receipt.ProductId]
 	local handler = name and productHandlers[name]
 	if not handler then
-		warn("[ChickenPyramid] Неизвестный продукт " .. tostring(receipt.ProductId))
+		warn("[HenHaven] Неизвестный продукт " .. tostring(receipt.ProductId))
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local ok, err = pcall(function()
 		(handler :: (any) -> ())(session)
 	end)
 	if not ok then
-		warn("[ChickenPyramid] Ошибка выдачи продукта: " .. tostring(err))
+		warn("[HenHaven] Ошибка выдачи продукта: " .. tostring(err))
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	table.insert(data.ProcessedReceipts, receipt.PurchaseId)

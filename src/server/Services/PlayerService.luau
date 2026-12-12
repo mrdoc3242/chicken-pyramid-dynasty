@@ -354,7 +354,7 @@ function PlayerService.Init(services: any)
 		end
 		local ok, a, b, c = pcall(handler, session, payload)
 		if not ok then
-			warn("[ChickenPyramid] Action " .. name .. " failed: " .. tostring(a))
+			warn("[HenHaven] Action " .. name .. " failed: " .. tostring(a))
 			return false, "Ошибка сервера, попробуйте ещё раз"
 		end
 		return a, b, c

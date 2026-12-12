@@ -82,7 +82,7 @@ function Sounds.InitClient()
 					local fb = byId[assetId]
 					if fb and fb ~= "" then
 						failed[assetId] = fb
-						warn("[ChickenPyramid] Звук не загрузился, используем запасной: " .. assetId)
+						warn("[HenHaven] Звук не загрузился, используем запасной: " .. assetId)
 					end
 				end
 			end)

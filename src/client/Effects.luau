@@ -37,7 +37,7 @@ function Effects.ChatMessage(text: string, color: Color3?)
 		end
 	end)
 	if not ok then
-		warn("[ChickenPyramid] Не удалось отправить системное сообщение в чат")
+		warn("[HenHaven] Не удалось отправить системное сообщение в чат")
 	end
 end
 
