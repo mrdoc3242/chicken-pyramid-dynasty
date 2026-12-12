@@ -1,6 +1,6 @@
 --!strict
 -- Клиентские эффекты: «дыхание» куриц, радужные яйца, вспышки, конфетти, звуки,
--- серверные анонсы (финал, глашатай, удача, новый круг) и системные сообщения в чат.
+-- серверные анонсы (глашатай, продажи) и системные сообщения в чат.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -9,9 +9,7 @@ local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local GameData = require(ReplicatedStorage.Shared.GameData)
 local Theme = require(script.Parent.UI.Theme)
 
 local Effects = {}
@@ -92,26 +90,11 @@ local function coinBurst(text: string)
 	end)
 end
 
-local function shakeCamera(duration: number, magnitude: number)
-	local camera = Workspace.CurrentCamera
-	local start = os.clock()
-	local conn: RBXScriptConnection
-	conn = RunService.RenderStepped:Connect(function()
-		local t = os.clock() - start
-		if t > duration then
-			conn:Disconnect()
-			return
-		end
-		local m = magnitude * (1 - t / duration)
-		camera.CFrame = camera.CFrame * CFrame.Angles(math.rad((math.random() - 0.5) * m), math.rad((math.random() - 0.5) * m), 0)
-	end)
-end
-
 function Effects.OnFx(kind: string, payload: any)
-	if kind == "TierUp" then
+	if kind == "Upgrade" then
 		Theme.PlaySound("TierUp", 0.8)
-		flash(Theme.Colors.Gold, 0.35)
-		coinBurst(string.format("Ярус %d!", payload and payload.Tier or 0))
+		flash(Theme.Colors.Purple, 0.3)
+		coinBurst("Крепкая курица!")
 	elseif kind == "Sale" then
 		Theme.PlaySound("Sale", 0.8)
 		coinBurst(string.format("+R$ %d", payload and payload.Price or 0))
@@ -121,40 +104,21 @@ function Effects.OnFx(kind: string, payload: any)
 	elseif kind == "Hatch" then
 		Theme.PlaySound("Hatch", 0.9)
 		confetti(20)
-	elseif kind == "Rebirth" then
-		Theme.PlaySound("Rebirth", 1)
-		flash(Color3.fromRGB(255, 240, 200), 0.7)
-		confetti(80)
+	elseif kind == "ChickenRetired" then
+		flash(Color3.fromRGB(255, 240, 200), 0.4)
+		Hud.Banner("Курица ушла на покой", string.format("%s снесла %d яиц. Вылупите новую курицу из яйца!", tostring(payload and payload.Name), payload and payload.Eggs or 0), {
+			Duration = 7,
+			ButtonText = "Открыть рюкзак",
+			OnButton = function()
+				App.Open("Inventory")
+			end,
+		})
 	end
 end
 
 function Effects.OnGlobal(kind: string, payload: any)
 	local me = Players.LocalPlayer
-	if kind == "Finale" then
-		local mine = payload.UserId == me.UserId
-		Theme.PlaySound("Finale", 0.9)
-		Hud.Banner(
-			"Эстафета Вершины!",
-			string.format("Курица %s игрока %s достигла вершины круга %s и снесла Предсмертное яйцо!", payload.ChickenName, payload.PlayerName, GameData.Roman(payload.Circle)),
-			{
-				Duration = 8,
-				ButtonText = if mine then nil else "Посмотреть на вершину",
-				OnButton = (not mine) and function()
-					App.Action("TeleportToBooth", payload.UserId)
-				end or nil,
-			}
-		)
-		Effects.ChatMessage(string.format("[Вершина] %s: курица %s стала легендой круга %s!", payload.PlayerName, payload.ChickenName, GameData.Roman(payload.Circle)))
-		local character = me.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root and payload.Position and (root.Position - payload.Position).Magnitude < 200 then
-			shakeCamera(1.2, 1.5)
-		end
-		flash(Theme.Colors.Gold, mine and 0.6 or 0.25)
-		if mine then
-			confetti(60)
-		end
-	elseif kind == "Shout" then
+	if kind == "Shout" then
 		Theme.PlaySound("Sale", 1)
 		local isMe = payload.UserId == me.UserId
 		Hud.Banner("📣 Глашатай", string.format("%s приглашает всех к своему прилавку!", payload.Name), {
@@ -166,17 +130,8 @@ function Effects.OnGlobal(kind: string, payload: any)
 			end or nil,
 		})
 		Effects.ChatMessage(string.format("[Глашатай] %s приглашает к своему прилавку!", payload.Name), Color3.fromRGB(255, 120, 220))
-	elseif kind == "Luck" then
-		Theme.PlaySound("Rebirth", 0.6)
-		Hud.Banner("🍀 Удача сервера!", string.format("%s ускорил кладку всех куриц на сервере на 10 минут!", payload.Name), { Duration = 7, Color = Color3.fromRGB(40, 70, 30) })
-		Effects.ChatMessage(string.format("[Удача] %s включил Удачу сервера: +50%% к кладке на 10 минут!", payload.Name), Color3.fromRGB(120, 255, 140))
-	elseif kind == "Rebirth" then
-		Hud.Banner("📜 Письмо счастья передано", string.format("%s начинает круг %s (%s) — «%s»", payload.PlayerName, GameData.Roman(payload.Circle), payload.Material, payload.Title), { Duration = 6 })
-		Effects.ChatMessage(string.format("[Цепь Счастья] %s теперь %s (круг %s)!", payload.PlayerName, payload.Title, GameData.Roman(payload.Circle)))
 	elseif kind == "Sale" then
-		if payload.Royalty then
-			Hud.Toast(string.format("%s купил(а) Яйцо Роялти у %s — роялти роду %s", payload.Buyer, payload.Seller, payload.Royalty), "gold")
-		elseif payload.Buyer ~= me.DisplayName and payload.Seller ~= me.DisplayName then
+		if payload.Buyer ~= me.DisplayName and payload.Seller ~= me.DisplayName then
 			Hud.Toast(string.format("%s купил(а) яйцо у %s", payload.Buyer, payload.Seller), "info")
 		end
 	end

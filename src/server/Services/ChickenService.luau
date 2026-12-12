@@ -1,9 +1,10 @@
 --!strict
--- Курицы: основная курица династии и наследники (вылупленные из купленных яиц).
--- Кладка по таймеру, мутации, Яйца Роялти (каждое 5-е у наследника), сбор, автосбор,
--- вылупление, музей.
+-- Курица игрока: вылупляется из яйца, сносит 5 яиц (6 с улучшением) и уходит на покой.
+-- Яйцо зреет 2 часа, и таймер идёт только пока курица сыта (корм из магазина) и чистая
+-- (мытьё бесплатно). После каждого яйца курицу снова нужно покормить и помыть.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
@@ -12,19 +13,24 @@ local GameData = require(ReplicatedStorage.Shared.GameData)
 local ChickenService = {}
 local S: any = nil
 
-local NEST_KEYS = { "main", "heir1", "heir2" }
+local MUD_COLOR = Color3.fromRGB(110, 78, 46)
 
-local function nestPart(session: any, key: string): BasePart
-	if key == "main" then
-		return session.Plot.MainNest
-	elseif key == "heir1" then
-		return session.Plot.HeirNests[1]
+-- ---------------------------------------------------------------------
+-- Вспомогательное
+-- ---------------------------------------------------------------------
+function ChickenService.LayInterval(): number
+	if RunService:IsStudio() and (Config.Studio.LayInterval or 0) > 0 then
+		return Config.Studio.LayInterval
 	end
-	return session.Plot.HeirNests[2]
+	return Config.Chicken.LayInterval
 end
 
-local function nestRoot(session: any, key: string): CFrame
-	local nest = nestPart(session, key)
+local function nestPart(session: any): BasePart
+	return session.Plot.MainNest
+end
+
+local function nestRoot(session: any): CFrame
+	local nest = nestPart(session)
 	return CFrame.new(nest.Position + Vector3.new(0, 1.0, 0)) * session.Plot.CFrame.Rotation
 end
 
@@ -32,125 +38,40 @@ local function playSoundAt(part: BasePart, name: string, volume: number)
 	Sounds.Play(name, volume, part, 0.9 + math.random() * 0.2)
 end
 
-function ChickenService.HeirSlotCount(session: any): number
-	return 1 + (session.Owns.Second_Chicken and 1 or 0)
+-- Сыта и чистая — значит яйцо зреет.
+function ChickenService.CanLay(chicken: any): boolean
+	return chicken ~= nil and chicken.Fed == true and chicken.Clean == true
 end
 
--- Интервал кладки с учётом круга, горячей цепи и удачи сервера.
-function ChickenService.GetInterval(session: any, isHeir: boolean): number
-	local data = session.Data
-	local speed = Config.Laying.CircleMultiplier ^ (data.Circle - 1)
-	local bonus = 1
-	if S.Chain.IsHot(session) then
-		bonus += Config.Laying.HotChainBonus
+-- Что мешает курице нестись (для подписей).
+function ChickenService.StatusText(chicken: any): string
+	if not chicken then
+		return "Нет курицы"
 	end
-	if S.Players.ServerLuckUntil() > os.time() then
-		bonus += Config.Laying.ServerLuckBonus
+	if not chicken.Fed and not chicken.Clean then
+		return "Голодная и грязная"
+	elseif not chicken.Fed then
+		return "Голодная"
+	elseif not chicken.Clean then
+		return "Грязная"
 	end
-	local interval = Config.Laying.BaseInterval / (speed * bonus)
-	if isHeir then
-		interval *= Config.Laying.HeirIntervalMultiplier
-	end
-	return interval
+	return "Несётся"
 end
 
-local function rollRarity(session: any): string
-	local genes = session.Owns.Golden_Genes and 2 or 1
-	local tierBonus = 1 + session.Data.PyramidTier * 0.05
-	local weights: { [string]: number } = {}
-	local total = 0
-	for _, id in GameData.RollOrder do
-		local r = GameData.Rarities[id]
-		local w = r.Weight
-		if r.IsMutation then
-			w *= genes * tierBonus
-		end
-		weights[id] = w
-		total += w
-	end
-	local roll = math.random() * total
-	for _, id in GameData.RollOrder do
-		roll -= weights[id]
-		if roll <= 0 then
-			return id
-		end
-	end
-	return "Common"
-end
-
-local function currentEggTier(data: any): number
-	-- Яйца несутся «под строящийся ярус»; яйца 9-го яруса достраивают Вершину.
-	return math.clamp(data.PyramidTier + 1, 1, Config.Pyramid.Tiers - 1)
-end
-
-function ChickenService.NewEgg(session: any, fields: { [string]: any }): any
-	local data = session.Data
+function ChickenService.NewEgg(session: any, fields: { [string]: any }?): any
 	local egg = {
-		EggId = S.Data.NewEggId(data, session.UserId),
-		Rarity = "Common",
-		Tier = currentEggTier(data),
+		EggId = S.Data.NewEggId(session.Data, session.UserId),
 		CreatorUserId = session.UserId,
 		CreatorName = session.Player.DisplayName,
-		AncestorUserId = session.UserId,
-		AncestorName = session.Player.DisplayName,
-		AncestorAssetId = 0,
-		AncestorAssetType = "",
-		Generation = 1,
-		IsRoyalty = false,
-		Purchased = false,
+		Source = "Laid",
 		LaidAt = os.time(),
 	}
-	for k, v in fields do
-		(egg :: any)[k] = v
+	if fields then
+		for k, v in fields do
+			(egg :: any)[k] = v
+		end
 	end
 	return egg
-end
-
-local function refreshNestPrompt(session: any, key: string)
-	local nest = nestPart(session, key)
-	local prompt = nest:FindFirstChild("CollectPrompt") :: ProximityPrompt?
-	if prompt then
-		local count = #session.NestEggs[key]
-		prompt.Enabled = count > 0
-		prompt.ActionText = string.format("Собрать яйца (%d)", count)
-	end
-	-- Подсветка гнезда и счётчик яиц над ним
-	local ring = nest:FindFirstChild("ReadyRing") :: BasePart?
-	if ring then
-		local count = #session.NestEggs[key]
-		ring.Transparency = count > 0 and 0.55 or 1
-		local fx = ring:FindFirstChild("ReadySparkle") :: ParticleEmitter?
-		if fx then
-			fx.Enabled = count > 0
-		end
-	end
-	local gui = nest:FindFirstChild("EggCount") :: BillboardGui?
-	if gui then
-		local count = #session.NestEggs[key]
-		gui.Enabled = count > 0
-		local label = gui:FindFirstChild("Count", true) :: TextLabel?
-		if label then
-			label.Text = string.format("🥚 x%d", count)
-		end
-	end
-end
-
-local function nestSpotCFrame(session: any, key: string, index: number): CFrame
-	local angle = (index - 1) / Config.Laying.MaxEggsInNest * math.pi * 2 + math.pi / 6
-	return nestRoot(session, key) * CFrame.new(math.cos(angle) * 2.9, -0.2, math.sin(angle) * 2.9)
-end
-
-local function renderNest(session: any, key: string)
-	local list = session.NestEggs[key]
-	for i, entry in list do
-		if entry.Model then
-			entry.Model:Destroy()
-		end
-		local model = S.Models.BuildEgg(nestSpotCFrame(session, key, i), entry.Egg.Rarity, entry.Egg.IsRoyalty, 0.75)
-		model.Parent = session.Plot.Model
-		entry.Model = model
-	end
-	refreshNestPrompt(session, key)
 end
 
 local function addToInventory(session: any, egg: any, force: boolean?): boolean
@@ -163,62 +84,55 @@ local function addToInventory(session: any, egg: any, force: boolean?): boolean
 end
 ChickenService.AddToInventory = addToInventory
 
-local function layEgg(session: any, key: string)
-	local data = session.Data
-	local egg
-	if key == "main" then
-		local chicken = data.ActiveChicken
-		chicken.EggsLaid += 1
-		egg = ChickenService.NewEgg(session, {
-			Rarity = rollRarity(session),
-			Generation = chicken.Generation,
-		})
-	else
-		local index = key == "heir1" and 1 or 2
-		local heir = data.HeirChickens[tostring(index)]
-		if not heir then
-			return
-		end
-		heir.EggsLaid += 1
-		local isRoyalty = heir.EggsLaid % Config.Royalty.EveryNth == 0
-		if isRoyalty and data.RoyaltySkipCredits > 0 then
-			data.RoyaltySkipCredits -= 1
-			isRoyalty = false
-			S.Players.Notify(session.Player, "Слот роялти выкуплен: это яйцо полностью ваше.", "gold")
-		end
-		egg = ChickenService.NewEgg(session, {
-			Rarity = rollRarity(session),
-			Generation = heir.Generation,
-			AncestorUserId = heir.AncestorUserId,
-			AncestorName = heir.AncestorName,
-			AncestorAssetId = isRoyalty and heir.AncestorAssetId or 0,
-			AncestorAssetType = isRoyalty and heir.AncestorAssetType or "",
-			IsRoyalty = isRoyalty,
-		})
-		if isRoyalty then
-			S.Players.Notify(session.Player, string.format("Яйцо Роялти! Его продажа целиком идёт создателю рода — %s.", heir.AncestorName), "gold")
+-- ---------------------------------------------------------------------
+-- Гнездо
+-- ---------------------------------------------------------------------
+local function refreshNestPrompt(session: any)
+	local nest = nestPart(session)
+	local count = #session.NestEggs
+	local prompt = nest:FindFirstChild("CollectPrompt") :: ProximityPrompt?
+	if prompt then
+		prompt.Enabled = count > 0
+		prompt.ActionText = string.format("Собрать яйца (%d)", count)
+	end
+	local ring = nest:FindFirstChild("ReadyRing") :: BasePart?
+	if ring then
+		ring.Transparency = count > 0 and 0.55 or 1
+		local fx = ring:FindFirstChild("ReadySparkle") :: ParticleEmitter?
+		if fx then
+			fx.Enabled = count > 0
 		end
 	end
-	data.EggsLaid += 1
-
-	playSoundAt(nestPart(session, key), "Lay", 0.5)
-	playSoundAt(nestPart(session, key), "Cluck", 0.7)
-
-	if session.Owns.Auto_Collect and addToInventory(session, egg) then
-		S.Players.Fx(session.Player, "EggCollected", { Count = 1, Rarity = egg.Rarity })
-	else
-		table.insert(session.NestEggs[key], { Egg = egg })
-		renderNest(session, key)
+	local gui = nest:FindFirstChild("EggCount") :: BillboardGui?
+	if gui then
+		gui.Enabled = count > 0
+		local label = gui:FindFirstChild("Count", true) :: TextLabel?
+		if label then
+			label.Text = string.format("🥚 x%d", count)
+		end
 	end
-	if egg.Rarity ~= "Common" then
-		S.Players.Notify(session.Player, "Мутация! " .. GameData.GetEggDisplayName(egg), "gold")
-	end
-	S.Players.MarkDirty(session)
 end
 
-function ChickenService.Collect(session: any, key: string): (boolean, string?)
-	local list = session.NestEggs[key]
-	if not list or #list == 0 then
+local function nestSpotCFrame(session: any, index: number): CFrame
+	local angle = (index - 1) / Config.Chicken.MaxEggsInNest * math.pi * 2 + math.pi / 6
+	return nestRoot(session) * CFrame.new(math.cos(angle) * 2.9, -0.2, math.sin(angle) * 2.9)
+end
+
+local function renderNest(session: any)
+	for i, entry in session.NestEggs do
+		if entry.Model then
+			entry.Model:Destroy()
+		end
+		local model = S.Models.BuildEgg(nestSpotCFrame(session, i), "Common", false, 0.75)
+		model.Parent = session.Plot.Model
+		entry.Model = model
+	end
+	refreshNestPrompt(session)
+end
+
+function ChickenService.Collect(session: any): (boolean, string?)
+	local list = session.NestEggs
+	if #list == 0 then
 		return false, "Гнездо пусто"
 	end
 	local collected = 0
@@ -233,13 +147,13 @@ function ChickenService.Collect(session: any, key: string): (boolean, string?)
 		table.remove(list, 1)
 		collected += 1
 	end
-	renderNest(session, key)
+	renderNest(session)
 	S.Players.MarkDirty(session)
 	if collected == 0 then
-		return false, "Рюкзак полон (" .. Config.Inventory.MaxEggs .. "). Продайте или освободите место."
+		return false, "Рюкзак полон (" .. Config.Inventory.MaxEggs .. "). Продайте яйца или освободите место."
 	end
-	playSoundAt(nestPart(session, key), "Collect", 0.6)
-	local ring = nestPart(session, key):FindFirstChild("ReadyRing")
+	playSoundAt(nestPart(session), "Collect", 0.6)
+	local ring = nestPart(session):FindFirstChild("ReadyRing")
 	local fx = ring and ring:FindFirstChild("ReadySparkle") :: ParticleEmitter?
 	if fx then
 		fx:Emit(30)
@@ -248,119 +162,360 @@ function ChickenService.Collect(session: any, key: string): (boolean, string?)
 	return true, string.format("Собрано яиц: %d", collected)
 end
 
-local function destroyModel(session: any, key: string)
-	local m = session.ChickenModels[key]
+-- ---------------------------------------------------------------------
+-- Модель курицы и подписи
+-- ---------------------------------------------------------------------
+local function destroyModel(session: any)
+	local m = session.ChickenModel
 	if m then
 		m:Destroy()
-		session.ChickenModels[key] = nil
+		session.ChickenModel = nil
 	end
 end
 
-function ChickenService.RefreshMainModel(session: any)
-	destroyModel(session, "main")
-	local chicken = session.Data.ActiveChicken
-	if chicken.State ~= "Alive" then
+local function makeStatusGui(model: Model)
+	local body = model.PrimaryPart :: BasePart
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Status"
+	gui.Size = UDim2.fromOffset(230, 52)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 7.2, 0)
+	gui.MaxDistance = 70
+	gui.LightInfluence = 0
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.fromScale(1, 1)
+	frame.BackgroundColor3 = Color3.fromRGB(26, 22, 36)
+	frame.BackgroundTransparency = 0.2
+	frame.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = frame
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 200, 70)
+	stroke.Thickness = 1.5
+	stroke.Transparency = 0.3
+	stroke.Parent = frame
+	local label = Instance.new("TextLabel")
+	label.Name = "Text"
+	label.BackgroundTransparency = 1
+	label.Position = UDim2.fromOffset(6, 3)
+	label.Size = UDim2.new(1, -12, 1, -6)
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.RichText = true
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.Text = ""
+	label.Parent = frame
+	gui.Parent = body
+end
+
+local function addMud(model: Model)
+	local body = model:FindFirstChild("Body") :: BasePart?
+	if not body then
 		return
 	end
-	local stage = S.Models.StageForTier(session.Data.PyramidTier)
-	local model = S.Models.BuildChicken(nestRoot(session, "main"), stage, {
-		Name = string.format("%s · Круг %s", chicken.Name, GameData.Roman(session.Data.Circle)),
-	})
-	model.Parent = session.Plot.Model
-	session.ChickenModels.main = model
+	local spots = {
+		Vector3.new(0.9, 0.3, 0.4),
+		Vector3.new(-0.8, -0.2, 0.7),
+		Vector3.new(0.4, -0.6, -0.6),
+		Vector3.new(-0.5, 0.6, -0.1),
+		Vector3.new(0.1, 0.2, 1.2),
+	}
+	for i, offset in spots do
+		local mud = S.Models.Part({
+			Name = "Mud",
+			Size = Vector3.new(0.9, 0.55, 0.9) * (0.8 + (i % 3) * 0.15),
+			Color = MUD_COLOR,
+			Material = Enum.Material.Mud,
+			CFrame = body.CFrame * CFrame.new(offset * Vector3.new(1.05, 0.95, 1.1)),
+			Mesh = Enum.MeshType.Sphere,
+			Transparency = 1,
+		})
+		mud.Parent = model
+	end
+	local flies = Instance.new("ParticleEmitter")
+	flies.Name = "DirtFlies"
+	flies.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	flies.Color = ColorSequence.new(Color3.fromRGB(60, 50, 40))
+	flies.Rate = 5
+	flies.Lifetime = NumberRange.new(1.2, 2)
+	flies.Speed = NumberRange.new(0.6, 1.4)
+	flies.SpreadAngle = Vector2.new(180, 180)
+	flies.Size = NumberSequence.new(0.25)
+	flies.Enabled = false
+	flies.Parent = body
 end
 
-local function spawnHeirModel(session: any, index: number)
-	local key = "heir" .. index
-	destroyModel(session, key)
-	local heir = session.Data.HeirChickens[tostring(index)]
-	if not heir then
+-- Обновляет грязь, иконку «голодна» и подпись над курицей.
+function ChickenService.RefreshVisuals(session: any)
+	if not session.Plot then
 		return
 	end
-	local model = S.Models.BuildChicken(nestRoot(session, key), "Hen", {
-		Heir = true,
-		Name = string.format("%s · род %s · пок. %d", heir.Name, heir.AncestorName, heir.Generation),
+	local chicken = session.Data.Chicken
+	-- Кормушка и мойка: подсказки только когда есть что делать.
+	local feeder = session.Plot.Feeder
+	local feedPrompt = feeder and feeder:FindFirstChild("FeedPrompt") :: ProximityPrompt?
+	if feedPrompt then
+		feedPrompt.Enabled = chicken ~= nil and not chicken.Fed
+		feedPrompt.ActionText = string.format("Покормить (корма: %d)", session.Data.Feed)
+	end
+	local food = feeder and feeder:FindFirstChild("Food") :: BasePart?
+	if food then
+		food.Transparency = (chicken and chicken.Fed) and 0 or 1
+	end
+	local tub = session.Plot.WashTub
+	local washPrompt = tub and tub:FindFirstChild("WashPrompt") :: ProximityPrompt?
+	if washPrompt then
+		washPrompt.Enabled = chicken ~= nil and not chicken.Clean
+	end
+
+	local model = session.ChickenModel
+	if not model or not chicken then
+		return
+	end
+	for _, d in model:GetChildren() do
+		if d.Name == "Mud" and d:IsA("BasePart") then
+			d.Transparency = chicken.Clean and 1 or 0
+		end
+	end
+	local body = model.PrimaryPart
+	local flies = body and body:FindFirstChild("DirtFlies") :: ParticleEmitter?
+	if flies then
+		flies.Enabled = not chicken.Clean
+	end
+	ChickenService.RefreshStatusText(session)
+end
+
+function ChickenService.RefreshStatusText(session: any)
+	local model = session.ChickenModel
+	local chicken = session.Data.Chicken
+	if not model or not chicken or not model.PrimaryPart then
+		return
+	end
+	local gui = (model.PrimaryPart :: BasePart):FindFirstChild("Status")
+	local label = gui and gui:FindFirstChild("Text", true) :: TextLabel?
+	if not label then
+		return
+	end
+	local eggs = string.format("🥚 %d/%d", chicken.EggsLaid, chicken.MaxEggs)
+	local text: string
+	if ChickenService.CanLay(chicken) then
+		local left = ChickenService.LayInterval() - chicken.Progress
+		text = string.format("%s · ⏳ %s", eggs, GameData.FormatTime(left))
+	else
+		local needs = {}
+		if not chicken.Fed then
+			table.insert(needs, "<font color=\"#FFB050\">🌾 покормить</font>")
+		end
+		if not chicken.Clean then
+			table.insert(needs, "<font color=\"#7FD0FF\">🧼 помыть</font>")
+		end
+		text = string.format("%s · %s", eggs, table.concat(needs, " · "))
+	end
+	if label.Text ~= text then
+		label.Text = text
+	end
+end
+
+local function buildChickenModel(session: any)
+	destroyModel(session)
+	local chicken = session.Data.Chicken
+	if not chicken or not session.Plot then
+		return
+	end
+	local stage = chicken.Upgraded and "Royal" or "Hen"
+	local model = S.Models.BuildChicken(nestRoot(session), stage, {
+		Name = chicken.Name,
 	})
+	addMud(model)
+	makeStatusGui(model)
 	model.Parent = session.Plot.Model
-	session.ChickenModels[key] = model
+	session.ChickenModel = model
+	ChickenService.RefreshVisuals(session)
 end
 
-local function refreshNestSigns(session: any)
-	local slots = ChickenService.HeirSlotCount(session)
-	for i, nest in session.Plot.HeirNests do
-		local sign = session.Plot.Model:FindFirstChild(nest.Name .. "_Sign") :: BasePart?
-		if sign then
-			local gui = sign:FindFirstChild("Gui") :: SurfaceGui?
-			local frame = gui and gui:FindFirstChildOfClass("Frame")
-			local title = frame and frame:FindFirstChild("Title") :: TextLabel?
-			if title then
-				if i > slots then
-					title.Text = "🔒 Второе гнездо"
-				elseif session.Data.HeirChickens[tostring(i)] then
-					title.Text = "Наследник"
-				else
-					title.Text = "Свободно: вылупите яйцо"
-				end
-			end
-		end
+local function refreshNestSign(session: any)
+	local sign = session.Plot.Model:FindFirstChild("MainNest_Sign") :: BasePart?
+	local gui = sign and sign:FindFirstChild("Gui") :: SurfaceGui?
+	local frame = gui and gui:FindFirstChildOfClass("Frame")
+	local title = frame and frame:FindFirstChild("Title") :: TextLabel?
+	if title then
+		local chicken = session.Data.Chicken
+		title.Text = chicken and ("Гнездо: " .. chicken.Name) or "Пустое гнездо"
 	end
 end
 
-function ChickenService.Setup(session: any)
-	for _, key in NEST_KEYS do
-		nestPart(session, key):SetAttribute("NestKey", key)
+-- ---------------------------------------------------------------------
+-- Кладка и конец жизни
+-- ---------------------------------------------------------------------
+local function retireChicken(session: any)
+	local data = session.Data
+	local chicken = data.Chicken
+	if not chicken then
+		return
 	end
-	ChickenService.RefreshMainModel(session)
-	for i = 1, 2 do
-		if i <= ChickenService.HeirSlotCount(session) then
-			spawnHeirModel(session, i)
-		end
+	data.Chicken = nil
+	data.Stats.ChickensRetired += 1
+	local model = session.ChickenModel
+	if model and model.PrimaryPart then
+		local poof = Instance.new("ParticleEmitter")
+		poof.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		poof.Color = ColorSequence.new(Color3.new(1, 1, 1))
+		poof.Speed = NumberRange.new(4, 8)
+		poof.SpreadAngle = Vector2.new(180, 180)
+		poof.Lifetime = NumberRange.new(0.8, 1.4)
+		poof.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 0) })
+		poof.Rate = 0
+		poof.Parent = nestPart(session)
+		poof:Emit(40)
+		task.delay(2, function()
+			poof:Destroy()
+		end)
 	end
-	refreshNestSigns(session)
-	for _, key in NEST_KEYS do
-		refreshNestPrompt(session, key)
-	end
+	destroyModel(session)
+	refreshNestSign(session)
+	ChickenService.RefreshVisuals(session)
+	playSoundAt(nestPart(session), "Rebirth", 0.6)
+	S.Players.Fx(session.Player, "ChickenRetired", { Name = chicken.Name, Eggs = chicken.EggsLaid })
+	S.Players.Notify(session.Player, string.format("%s снесла все %d яиц и ушла на покой. Вылупите новую курицу из яйца!", chicken.Name, chicken.EggsLaid), "gold")
+	S.Players.MarkDirty(session)
+	S.Players.SaveSoon(session)
 end
 
-function ChickenService.OnOwnershipChanged(session: any)
-	if session.Loaded and session.Plot then
-		for i = 1, 2 do
-			if i <= ChickenService.HeirSlotCount(session) then
-				if not session.ChickenModels["heir" .. i] then
-					spawnHeirModel(session, i)
-				end
-			end
-		end
-		refreshNestSigns(session)
+local function layEgg(session: any)
+	local data = session.Data
+	local chicken = data.Chicken
+	if not chicken then
+		return
 	end
+	chicken.EggsLaid += 1
+	chicken.Progress = 0
+	chicken.Fed = false
+	chicken.Clean = false
+	data.EggsLaid += 1
+	local egg = ChickenService.NewEgg(session)
+
+	playSoundAt(nestPart(session), "Lay", 0.5)
+	playSoundAt(nestPart(session), "Cluck", 0.7)
+
+	if session.Owns.Auto_Collect and addToInventory(session, egg) then
+		S.Players.Fx(session.Player, "EggCollected", { Count = 1 })
+	else
+		table.insert(session.NestEggs, { Egg = egg })
+		renderNest(session)
+	end
+
+	if chicken.EggsLaid >= chicken.MaxEggs then
+		retireChicken(session)
+	else
+		S.Players.Notify(session.Player, string.format("%s снесла яйцо (%d/%d)! Покормите и помойте её, чтобы она снесла следующее.", chicken.Name, chicken.EggsLaid, chicken.MaxEggs), "success")
+		ChickenService.RefreshVisuals(session)
+	end
+	S.Players.MarkDirty(session)
+	S.Players.SaveSoon(session)
 end
 
-function ChickenService.Cleanup(session: any)
-	for _, key in NEST_KEYS do
-		local list = session.NestEggs[key]
-		for _, entry in list do
-			-- Несобранные яйца не теряются: переносим в рюкзак (с небольшим запасом сверх лимита).
-			if #session.Data.Inventory < Config.Inventory.MaxEggs + Config.Laying.MaxEggsInNest then
-				table.insert(session.Data.Inventory, entry.Egg)
-			end
-			if entry.Model then
-				entry.Model:Destroy()
-			end
-		end
-		session.NestEggs[key] = {}
-		destroyModel(session, key)
-		if session.Plot then
-			refreshNestPrompt(session, key)
-		end
+-- Прибавляет время к таймеру и сносит яйцо, если пора. Возвращает true, если снесла.
+local function advance(session: any, seconds: number): boolean
+	local chicken = session.Data.Chicken
+	if not ChickenService.CanLay(chicken) or seconds <= 0 then
+		return false
 	end
-	if session.Plot then
-		local museumFolder = session.Plot.Model:FindFirstChild("MuseumEggs")
-		if museumFolder then
-			museumFolder:Destroy()
-		end
+	if #session.NestEggs >= Config.Chicken.MaxEggsInNest then
+		return false -- гнездо переполнено: ждём, пока соберут
 	end
+	chicken.Progress = math.min(chicken.Progress + seconds, ChickenService.LayInterval())
+	if chicken.Progress >= ChickenService.LayInterval() then
+		layEgg(session)
+		return true
+	end
+	return false
 end
 
+-- ---------------------------------------------------------------------
+-- Уход: корм и мытьё
+-- ---------------------------------------------------------------------
+function ChickenService.Feed(session: any): (boolean, string?)
+	local data = session.Data
+	local chicken = data.Chicken
+	if not chicken then
+		return false, "Сначала вылупите курицу из яйца"
+	end
+	if chicken.Fed then
+		return false, "Курица уже сыта до следующего яйца"
+	end
+	if data.Feed <= 0 then
+		S.Players.Fx(session.Player, "NeedFeed")
+		return false, "Корм закончился. Купите корм в Магазине."
+	end
+	data.Feed -= 1
+	chicken.Fed = true
+	playSoundAt(nestPart(session), "Cluck", 0.8)
+	ChickenService.RefreshVisuals(session)
+	S.Players.MarkDirty(session)
+	S.Players.SaveSoon(session)
+	if chicken.Clean then
+		return true, string.format("Курица сыта и чистая — яйцо будет через %s.", GameData.FormatDuration(ChickenService.LayInterval() - chicken.Progress))
+	end
+	return true, "Курица сыта! Теперь помойте её."
+end
+
+function ChickenService.Wash(session: any): (boolean, string?)
+	local chicken = session.Data.Chicken
+	if not chicken then
+		return false, "Сначала вылупите курицу из яйца"
+	end
+	if chicken.Clean then
+		return false, "Курица и так чистая"
+	end
+	chicken.Clean = true
+	local tub = session.Plot.WashTub
+	if tub then
+		local s = Sounds.Make("Wash", 0.6, tub)
+		s:Play()
+		task.delay(2.5, function()
+			s:Destroy()
+		end)
+		local splash = tub:FindFirstChild("Splash") :: ParticleEmitter?
+		if splash then
+			splash:Emit(35)
+		end
+	end
+	ChickenService.RefreshVisuals(session)
+	S.Players.MarkDirty(session)
+	if chicken.Fed then
+		return true, string.format("Курица чистая и сытая — яйцо будет через %s.", GameData.FormatDuration(ChickenService.LayInterval() - chicken.Progress))
+	end
+	return true, "Курица чистая! Теперь покормите её."
+end
+
+function ChickenService.AddFeed(session: any, amount: number)
+	session.Data.Feed += amount
+	session.Data.Stats.FeedBought += amount
+	ChickenService.RefreshVisuals(session)
+	S.Players.MarkDirty(session)
+end
+
+-- Улучшение «Крепкая курица»: +1 яйцо текущей курице или следующей, если курицы нет.
+function ChickenService.ApplyExtraEgg(session: any): boolean
+	local chicken = session.Data.Chicken
+	if chicken and not chicken.Upgraded then
+		chicken.Upgraded = true
+		chicken.MaxEggs += Config.Chicken.ExtraEggs
+		buildChickenModel(session)
+		S.Players.Fx(session.Player, "Upgrade", { Name = chicken.Name })
+		S.Players.Notify(session.Player, string.format("%s теперь снесёт %d яиц!", chicken.Name, chicken.MaxEggs), "gold")
+		S.Players.MarkDirty(session)
+		return true
+	end
+	session.Data.ExtraEggCredits += 1
+	S.Players.Notify(session.Player, "Улучшение сохранено: следующая вылупленная курица снесёт на 1 яйцо больше.", "gold")
+	S.Players.MarkDirty(session)
+	return false
+end
+
+-- ---------------------------------------------------------------------
+-- Рюкзак и вылупление
+-- ---------------------------------------------------------------------
 function ChickenService.FindInventoryEgg(session: any, eggId: string): (any?, number?)
 	for i, egg in session.Data.Inventory do
 		if egg.EggId == eggId then
@@ -379,122 +534,101 @@ function ChickenService.RemoveInventoryEgg(session: any, eggId: string): any?
 	return egg
 end
 
-function ChickenService.RenderMuseum(session: any)
-	local plotModel = session.Plot.Model
-	local folder = plotModel:FindFirstChild("MuseumEggs")
-	if folder then
-		folder:Destroy()
-	end
-	local f = Instance.new("Folder")
-	f.Name = "MuseumEggs"
-	f.Parent = plotModel
-	for i, egg in session.Data.Museum do
-		local spot = session.Plot.MuseumSpots[i]
-		if spot then
-			local model = S.Models.BuildEgg(spot.CFrame, egg.Rarity, egg.IsRoyalty, 1)
-			model.Parent = f
-			local gui = Instance.new("BillboardGui")
-			gui.Size = UDim2.fromOffset(150, 40)
-			gui.StudsOffset = Vector3.new(0, 2.6, 0)
-			gui.MaxDistance = 40
-			gui.LightInfluence = 0
-			local label = Instance.new("TextLabel")
-			label.BackgroundTransparency = 1
-			label.Size = UDim2.fromScale(1, 1)
-			label.TextScaled = true
-			label.Font = Enum.Font.GothamMedium
-			label.TextColor3 = Color3.new(1, 1, 1)
-			label.TextStrokeTransparency = 0.4
-			label.Text = string.format("%s\nот %s", GameData.Rarities[egg.Rarity] and GameData.Rarities[egg.Rarity].Name or egg.Rarity, egg.CreatorName)
-			label.Parent = gui
-			gui.Parent = model.PrimaryPart
-		end
-	end
-end
-
--- Вылупление купленного яйца: курица-наследник с сохранением предка.
 function ChickenService.Hatch(session: any, eggId: string): (boolean, string?)
+	local data = session.Data
+	if data.Chicken then
+		return false, string.format("У вас уже есть курица (%s). Новую можно вылупить, когда она снесёт все яйца.", data.Chicken.Name)
+	end
 	local egg = ChickenService.FindInventoryEgg(session, eggId)
 	if not egg then
 		return false, "Яйцо не найдено"
 	end
-	if not egg.Purchased then
-		return false, "Вылупить можно только купленное яйцо"
-	end
-	local slots = ChickenService.HeirSlotCount(session)
-	local freeIndex: number? = nil
-	for i = 1, slots do
-		if not session.Data.HeirChickens[tostring(i)] then
-			freeIndex = i
-			break
-		end
-	end
-	if not freeIndex then
-		return false, slots < 2 and "Гнездо наследника занято. Второе гнездо — пропуск «Второе гнездо»." or "Оба гнезда наследников заняты"
-	end
 	ChickenService.RemoveInventoryEgg(session, eggId)
-	local heir = {
-		Name = S.Data.RandomChickenName(),
-		AncestorUserId = egg.HatchAncestorUserId or egg.CreatorUserId,
-		AncestorName = egg.HatchAncestorName or egg.CreatorName,
-		AncestorAssetId = egg.HatchAssetId or 0,
-		AncestorAssetType = egg.HatchAssetType or "GamePass",
-		Generation = (egg.Generation or 1) + 1,
-		EggsLaid = 0,
-		HatchedAt = os.time(),
-		FromRarity = egg.Rarity,
-	}
-	session.Data.HeirChickens[tostring(freeIndex)] = heir
-	session.Data.Stats.EggsHatched += 1
-	session.LayProgress["heir" .. freeIndex] = 0
-	spawnHeirModel(session, freeIndex)
-	refreshNestSigns(session)
-	S.Players.Credit(heir.AncestorUserId, { Descendants = 1 })
-	S.Players.Fx(session.Player, "Hatch", { Name = heir.Name })
+	local extra = 0
+	if data.ExtraEggCredits > 0 then
+		data.ExtraEggCredits -= 1
+		extra = Config.Chicken.ExtraEggs
+	end
+	local chicken = S.Data.NewChicken(extra)
+	data.Chicken = chicken
+	data.Stats.ChickensHatched += 1
+	buildChickenModel(session)
+	refreshNestSign(session)
+	playSoundAt(nestPart(session), "Hatch", 0.9)
+	S.Players.Fx(session.Player, "Hatch", { Name = chicken.Name })
 	S.Players.MarkDirty(session)
 	S.Players.SaveSoon(session)
-	return true, string.format("Вылупилась %s! Каждое %d-е её яйцо — Яйцо Роялти для рода %s.", heir.Name, Config.Royalty.EveryNth, heir.AncestorName)
+	return true, string.format("Вылупилась %s! Покормите и помойте её — тогда через %s будет первое яйцо.", chicken.Name, GameData.FormatDuration(ChickenService.LayInterval()))
 end
 
-function ChickenService.PutInMuseum(session: any, eggId: string): (boolean, string?)
-	local egg = ChickenService.FindInventoryEgg(session, eggId)
-	if not egg then
-		return false, "Яйцо не найдено"
+-- ---------------------------------------------------------------------
+-- Жизненный цикл участка
+-- ---------------------------------------------------------------------
+function ChickenService.Setup(session: any)
+	local data = session.Data
+	local chicken = data.Chicken
+	-- Время, пока игрока не было: таймер шёл, если курица была сыта и чистая.
+	if chicken and Config.Chicken.OfflineProgress then
+		local away = os.time() - (chicken.LastTick or os.time())
+		if away > 0 and ChickenService.CanLay(chicken) then
+			if advance(session, away) and data.Chicken then
+				S.Players.Notify(session.Player, "Пока вас не было, курица снесла яйцо — оно в гнезде.", "gold")
+			end
+		end
 	end
-	if not egg.Purchased then
-		return false, "В музей ставятся купленные яйца"
+	if data.Chicken then
+		data.Chicken.LastTick = os.time()
 	end
-	if #session.Data.Museum >= Config.Inventory.MaxMuseum then
-		return false, "Музей заполнен"
+	buildChickenModel(session)
+	ChickenService.RefreshVisuals(session)
+	refreshNestSign(session)
+	refreshNestPrompt(session)
+end
+
+function ChickenService.Cleanup(session: any)
+	for _, entry in session.NestEggs do
+		-- Несобранные яйца не теряются: переносим в рюкзак.
+		table.insert(session.Data.Inventory, entry.Egg)
+		if entry.Model then
+			entry.Model:Destroy()
+		end
 	end
-	ChickenService.RemoveInventoryEgg(session, eggId)
-	table.insert(session.Data.Museum, egg)
-	ChickenService.RenderMuseum(session)
-	S.Players.MarkDirty(session)
-	return true, "Яйцо выставлено в Музее"
+	session.NestEggs = {}
+	destroyModel(session)
+	if session.Data.Chicken then
+		session.Data.Chicken.LastTick = os.time()
+	end
+	if session.Plot then
+		refreshNestPrompt(session)
+		local sign = session.Plot.Model:FindFirstChild("MainNest_Sign") :: BasePart?
+		local gui = sign and sign:FindFirstChild("Gui") :: SurfaceGui?
+		local frame = gui and gui:FindFirstChildOfClass("Frame")
+		local title = frame and frame:FindFirstChild("Title") :: TextLabel?
+		if title then
+			title.Text = "Гнездо"
+		end
+		local food = session.Plot.Feeder and session.Plot.Feeder:FindFirstChild("Food") :: BasePart?
+		if food then
+			food.Transparency = 1
+		end
+		for _, pair in { { session.Plot.Feeder, "FeedPrompt" }, { session.Plot.WashTub, "WashPrompt" } } do
+			local prompt = pair[1] and (pair[1] :: Instance):FindFirstChild(pair[2] :: string) :: ProximityPrompt?
+			if prompt then
+				prompt.Enabled = false
+			end
+		end
+	end
 end
 
 function ChickenService.Init(services: any)
 	S = services
 	local P = S.Players
 
-	P.RegisterAction("Collect", function(session, payload): ...any
-		local key: string = if type(payload) == "string" then payload else "main"
-		if not table.find(NEST_KEYS, key) then
-			return false, "Неизвестное гнездо"
-		end
-		return ChickenService.Collect(session, key)
+	P.RegisterAction("Collect", function(session): ...any
+		return ChickenService.Collect(session)
 	end)
 	P.RegisterAction("CollectAll", function(session): ...any
-		local total = 0
-		for _, key in NEST_KEYS do
-			if #session.NestEggs[key] > 0 then
-				local before = #session.Data.Inventory
-				ChickenService.Collect(session, key)
-				total += #session.Data.Inventory - before
-			end
-		end
-		return total > 0, total > 0 and ("Собрано: " .. total) or "Нечего собирать или рюкзак полон"
+		return ChickenService.Collect(session)
 	end)
 	P.RegisterAction("Hatch", function(session, payload): ...any
 		if type(payload) ~= "string" then
@@ -502,27 +636,11 @@ function ChickenService.Init(services: any)
 		end
 		return ChickenService.Hatch(session, payload)
 	end)
-	P.RegisterAction("Museum", function(session, payload): ...any
-		if type(payload) ~= "string" then
-			return false, "Некорректное яйцо"
-		end
-		return ChickenService.PutInMuseum(session, payload)
+	P.RegisterAction("Feed", function(session): ...any
+		return ChickenService.Feed(session)
 	end)
-	P.RegisterAction("MuseumRemove", function(session, payload): ...any
-		if type(payload) ~= "number" then
-			return false, "Некорректный слот"
-		end
-		local egg = session.Data.Museum[payload]
-		if not egg then
-			return false, "Пусто"
-		end
-		if not addToInventory(session, egg) then
-			return false, "Рюкзак полон"
-		end
-		table.remove(session.Data.Museum, payload)
-		ChickenService.RenderMuseum(session)
-		P.MarkDirty(session)
-		return true, "Яйцо возвращено в рюкзак"
+	P.RegisterAction("Wash", function(session): ...any
+		return ChickenService.Wash(session)
 	end)
 	P.RegisterAction("DiscardEgg", function(session, payload): ...any
 		if type(payload) ~= "string" then
@@ -533,61 +651,32 @@ function ChickenService.Init(services: any)
 			return false, "Яйцо не найдено"
 		end
 		P.MarkDirty(session)
-		return true, "Яйцо отпущено"
-	end)
-	P.RegisterAction("ReleaseHeir", function(session, payload): ...any
-		if payload ~= 1 and payload ~= 2 then
-			return false, "Некорректное гнездо"
-		end
-		if not session.Data.HeirChickens[tostring(payload)] then
-			return false, "Гнездо пусто"
-		end
-		local key = "heir" .. payload
-		ChickenService.Collect(session, key)
-		for _, entry in session.NestEggs[key] do
-			if entry.Model then
-				entry.Model:Destroy()
-			end
-		end
-		session.NestEggs[key] = {}
-		refreshNestPrompt(session, key)
-		session.Data.HeirChickens[tostring(payload)] = nil
-		destroyModel(session, key)
-		refreshNestSigns(session)
-		P.MarkDirty(session)
-		return true, "Наследник отпущен на волю"
+		return true, "Яйцо выброшено"
 	end)
 end
 
 function ChickenService.Start()
 	local last = os.clock()
+	local textTimer = 0
 	task.spawn(function()
 		while true do
 			task.wait(0.5)
 			local now = os.clock()
 			local dt = now - last
 			last = now
+			textTimer += dt
+			local updateText = textTimer >= 1
+			if updateText then
+				textTimer = 0
+			end
 			for _, session in S.Players.All() do
-				if session.Plot then
-					local data = session.Data
-					-- Основная курица несётся только пока жива и не на вершине.
-					if data.ActiveChicken.State == "Alive" and data.PyramidTier < Config.Pyramid.Tiers then
-						if #session.NestEggs.main < Config.Laying.MaxEggsInNest then
-							session.LayProgress.main += dt / ChickenService.GetInterval(session, false)
-							if session.LayProgress.main >= 1 then
-								session.LayProgress.main = 0
-								layEgg(session, "main")
-							end
-						end
-					end
-					for i = 1, ChickenService.HeirSlotCount(session) do
-						local key = "heir" .. i
-						if data.HeirChickens[tostring(i)] and #session.NestEggs[key] < Config.Laying.MaxEggsInNest then
-							session.LayProgress[key] += dt / ChickenService.GetInterval(session, true)
-							if session.LayProgress[key] >= 1 then
-								session.LayProgress[key] = 0
-								layEgg(session, key)
-							end
+				local chicken = session.Data.Chicken
+				if session.Plot and chicken then
+					advance(session, dt)
+					if session.Data.Chicken then
+						session.Data.Chicken.LastTick = os.time()
+						if updateText then
+							ChickenService.RefreshStatusText(session)
 						end
 					end
 				end
@@ -596,19 +685,16 @@ function ChickenService.Start()
 	end)
 end
 
--- Мгновенная кладка основной курицы (первое яйцо в обучении).
-function ChickenService.LayNow(session: any)
-	layEgg(session, "main")
-end
-
--- Для отладки в Studio: мгновенная кладка.
-function ChickenService.DebugLay(session: any)
-	layEgg(session, "main")
-	for i = 1, ChickenService.HeirSlotCount(session) do
-		if session.Data.HeirChickens[tostring(i)] then
-			layEgg(session, "heir" .. i)
-		end
+-- Для отладки в Studio: яйцо прямо сейчас (если курица сыта и чистая — без ожидания).
+function ChickenService.DebugLay(session: any): (boolean, string?)
+	local chicken = session.Data.Chicken
+	if not chicken then
+		return false, "Нет курицы"
 	end
+	chicken.Fed = true
+	chicken.Clean = true
+	advance(session, ChickenService.LayInterval())
+	return true, "Яйцо снесено"
 end
 
 return ChickenService

@@ -37,48 +37,40 @@ local function randomChickenName(): string
 end
 DataService.RandomChickenName = randomChickenName
 
-function DataService.NewChicken(generation: number?): any
+-- Новая курица (вылупляется из яйца). Корм и чистота — на каждое яйцо отдельно.
+function DataService.NewChicken(extraEggs: number?): any
 	return {
 		Name = randomChickenName(),
-		Generation = generation or 1,
 		EggsLaid = 0,
-		State = "Alive", -- Alive | Finale | Dead
-		ExtendEggsLeft = 0,
-		BornAt = os.time(),
+		MaxEggs = Config.Chicken.BaseEggs + (extraEggs or 0),
+		Upgraded = (extraEggs or 0) > 0,
+		Progress = 0, -- секунды к следующему яйцу
+		Fed = false,
+		Clean = false,
+		HatchedAt = os.time(),
+		LastTick = os.time(),
 	}
 end
 
 function DataService.Default(): any
 	return {
-		Version = 1,
-		Circle = 1,
-		PyramidTier = 0,
-		PyramidSteps = 0,
+		Version = 2,
 		TotalRobuxEarned = 0,
-		RoyaltyRobuxEarned = 0,
 		EggsSold = 0,
 		EggsLaid = 0,
 		NextEggSerial = 1,
 		Inventory = {},
-		Museum = {},
 		Listings = {},
-		ActiveChicken = DataService.NewChicken(1),
-		HeirChickens = {},
-		AncestorData = {
-			DescendantsHatched = 0,
-			RoyaltyEggsSold = 0,
-		},
-		MemorialList = {},
-		ChainExpiresAt = 0,
-		PendingLetter = false,
-		ExtendCredits = 0,
-		BankedSteps = 0,
-		RoyaltySkipCredits = 0,
+		Chicken = nil, -- у новичка ничего нет
+		Feed = 0, -- порции корма на складе
+		ExtraEggCredits = 0, -- «Крепкая курица», купленная без живой курицы
 		TutorialDone = false,
 		ProcessedReceipts = {},
 		Stats = {
-			EggsHatched = 0,
+			ChickensHatched = 0,
+			ChickensRetired = 0,
 			EggsBought = 0,
+			FeedBought = 0,
 		},
 	}
 end
@@ -215,17 +207,12 @@ end
 
 export type InboxDelta = {
 	Robux: number?,
-	Royalty: number?,
-	Steps: number?,
 	Sold: number?,
-	RoyaltySold: number?,
-	ChainSeconds: number?,
-	Descendants: number?,
 }
 
-local INBOX_KEYS = { "Robux", "Royalty", "Steps", "Sold", "RoyaltySold", "ChainSeconds", "Descendants" }
+local INBOX_KEYS = { "Robux", "Sold" }
 
--- Начисление игроку, которого нет на этом сервере (роялти предку, продажа после выхода).
+-- Начисление игроку, которого нет на этом сервере (продажа после выхода).
 function DataService.AddToInbox(userId: number, delta: InboxDelta): boolean
 	if DataService.Mode == "Memory" or not inboxStore then
 		local box = memoryInbox[userId] or {}

@@ -5,7 +5,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameData = require(ReplicatedStorage.Shared.GameData)
@@ -92,96 +91,57 @@ function PlayerService.MarkDirty(session: any)
 	end)
 end
 
-function PlayerService.ServerLuckUntil(): number
-	return (Workspace:GetAttribute("ServerLuckUntil") :: number?) or 0
-end
-
 local function eggForClient(egg: any): any
 	return {
 		EggId = egg.EggId,
-		Rarity = egg.Rarity,
-		Tier = egg.Tier,
 		CreatorName = egg.CreatorName,
 		CreatorUserId = egg.CreatorUserId,
-		AncestorName = egg.AncestorName,
-		AncestorUserId = egg.AncestorUserId,
-		Generation = egg.Generation,
-		IsRoyalty = egg.IsRoyalty,
-		Purchased = egg.Purchased,
+		Source = egg.Source,
 		PurchasedFrom = egg.PurchasedFrom,
 		DisplayName = GameData.GetEggDisplayName(egg),
-		MinPrice = GameData.GetEggMinPrice(egg),
-		MaxPrice = if egg.Rarity == "Deathbed" or egg.Rarity == "Apex" then nil else GameData.GetTierPrice(egg.Tier).Max,
 	}
 end
 
 function PlayerService.BuildSnapshot(session: any): any
 	local data = session.Data
-	local style = GameData.GetCircleStyle(data.Circle)
 	local inventory = {}
 	for _, egg in data.Inventory do
 		table.insert(inventory, eggForClient(egg))
 	end
-	local museum = {}
-	for _, egg in data.Museum do
-		table.insert(museum, eggForClient(egg))
-	end
-	local heirs = {}
-	for i, h in data.HeirChickens do
-		heirs[i] = {
-			Name = h.Name,
-			AncestorName = h.AncestorName,
-			Generation = h.Generation,
-			EggsLaid = h.EggsLaid,
-			NextRoyaltyIn = Config.Royalty.EveryNth - (h.EggsLaid % Config.Royalty.EveryNth),
+	local chicken: any = nil
+	local c = data.Chicken
+	if c then
+		chicken = {
+			Name = c.Name,
+			EggsLaid = c.EggsLaid,
+			MaxEggs = c.MaxEggs,
+			Upgraded = c.Upgraded == true,
+			Fed = c.Fed == true,
+			Clean = c.Clean == true,
+			Progress = c.Progress,
+			-- Время (серверное), когда созреет яйцо, если курица сыта и чистая.
+			ReadyAt = if S.Chickens.CanLay(c) then os.time() + (S.Chickens.LayInterval() - c.Progress) else 0,
 		}
 	end
-	local nestCounts = {}
-	for key, list in session.NestEggs do
-		nestCounts[key] = #list
-	end
-	local tierBuilding = math.min(data.PyramidTier + 1, Config.Pyramid.Tiers)
 	return {
 		UserId = session.UserId,
-		Circle = data.Circle,
-		CircleRoman = GameData.Roman(data.Circle),
-		MaterialName = style.Name,
-		Title = style.Title,
-		PyramidTier = data.PyramidTier,
-		PyramidSteps = data.PyramidSteps,
-		StepsNeeded = GameData.StepsForTier(Config.Pyramid.StepsPerTier, tierBuilding),
-		MaxTiers = Config.Pyramid.Tiers,
 		TotalRobuxEarned = data.TotalRobuxEarned,
-		RoyaltyRobuxEarned = data.RoyaltyRobuxEarned,
 		EggsSold = data.EggsSold,
 		EggsLaid = data.EggsLaid,
-		ChainExpiresAt = data.ChainExpiresAt,
-		ServerLuckUntil = PlayerService.ServerLuckUntil(),
 		Inventory = inventory,
 		InventoryMax = Config.Inventory.MaxEggs,
-		Museum = museum,
-		MuseumMax = Config.Inventory.MaxMuseum,
 		Listings = data.Listings,
 		BoothSlots = S.Booths.SlotCount(session),
 		Owns = session.Owns,
-		Chicken = {
-			Name = data.ActiveChicken.Name,
-			State = data.ActiveChicken.State,
-			EggsLaid = data.ActiveChicken.EggsLaid,
-			Generation = data.ActiveChicken.Generation,
-		},
-		Heirs = heirs,
-		HeirSlots = S.Chickens.HeirSlotCount(session),
-		NestCounts = nestCounts,
-		PendingLetter = data.PendingLetter,
+		Chicken = chicken,
+		Feed = data.Feed,
+		ExtraEggCredits = data.ExtraEggCredits,
+		Stats = data.Stats,
+		NestCount = #session.NestEggs,
 		TutorialDone = data.TutorialDone == true,
-		FinaleDeadline = session.FinaleDeadline or 0,
-		ExtendCredits = data.ExtendCredits,
-		RoyaltySkipCredits = data.RoyaltySkipCredits,
-		Memorials = data.MemorialList,
-		AncestorData = data.AncestorData,
-		LayInterval = S.Chickens.GetInterval(session, false),
-		Hot = S.Chain.IsHot(session),
+		LayInterval = S.Chickens.LayInterval(),
+		BaseEggs = Config.Chicken.BaseEggs,
+		EggPrice = Config.Egg.Price,
 		DataMode = S.Data.Mode,
 		IsStudio = RunService:IsStudio(),
 		GamePasses = Config.GamePasses,
@@ -210,25 +170,8 @@ end
 
 function PlayerService.ApplyDelta(session: any, delta: any)
 	local data = session.Data
-	local robux = delta.Robux or 0
-	local royalty = delta.Royalty or 0
-	data.TotalRobuxEarned += robux + royalty
-	data.RoyaltyRobuxEarned += royalty
+	data.TotalRobuxEarned += delta.Robux or 0
 	data.EggsSold += delta.Sold or 0
-	data.AncestorData.RoyaltyEggsSold += delta.RoyaltySold or 0
-	data.AncestorData.DescendantsHatched += delta.Descendants or 0
-	if royalty > 0 then
-		PlayerService.Notify(session.Player, string.format("Роялти создателя: ваша династия принесла %d R$ (до комиссии Roblox).", royalty), "gold")
-	end
-	if (delta.Descendants or 0) > 0 then
-		PlayerService.Notify(session.Player, "Из вашего яйца вылупился наследник! Династия растёт.", "gold")
-	end
-	if (delta.ChainSeconds or 0) > 0 then
-		S.Chain.Extend(session, delta.ChainSeconds, nil)
-	end
-	if (delta.Steps or 0) > 0 then
-		S.Pyramid.AddSteps(session, delta.Steps)
-	end
 	PlayerService.MarkDirty(session)
 end
 
@@ -252,41 +195,6 @@ function PlayerService.SaveSoon(session: any)
 	end)
 end
 
-function PlayerService.UpdateTitle(session: any)
-	local character = session.Player.Character
-	if not character then
-		return
-	end
-	local head = character:FindFirstChild("Head")
-	if not head then
-		return
-	end
-	local gui = head:FindFirstChild("CP_Title") :: BillboardGui?
-	if not gui then
-		local g = Instance.new("BillboardGui")
-		g.Name = "CP_Title"
-		g.Size = UDim2.fromOffset(260, 44)
-		g.StudsOffset = Vector3.new(0, 2.6, 0)
-		g.MaxDistance = 90
-		g.LightInfluence = 0
-		local label = Instance.new("TextLabel")
-		label.Name = "Label"
-		label.BackgroundTransparency = 1
-		label.Size = UDim2.fromScale(1, 1)
-		label.Font = Enum.Font.GothamBold
-		label.TextScaled = true
-		label.TextStrokeTransparency = 0.3
-		label.Parent = g
-		g.Parent = head
-		gui = g
-	end
-	local label = (gui :: BillboardGui):FindFirstChild("Label") :: TextLabel
-	local style = GameData.GetCircleStyle(session.Data.Circle)
-	local hot = S.Chain.IsHot(session)
-	label.Text = string.format("Круг %s · %s%s", GameData.Roman(session.Data.Circle), style.Title, hot and " 🔥" or "")
-	label.TextColor3 = hot and Color3.fromRGB(255, 190, 60) or Color3.fromRGB(235, 235, 245)
-end
-
 local function teleportToPlot(session: any)
 	local character = session.Player.Character
 	if character and session.Plot then
@@ -304,9 +212,8 @@ end
 local function claimInbox(session: any)
 	local delta = S.Data.ClaimInbox(session.UserId)
 	if delta and Sessions[session.Player] == session then
-		local robux = (delta.Robux or 0) + (delta.Royalty or 0)
-		if robux > 0 or (delta.Steps or 0) > 0 then
-			PlayerService.Notify(session.Player, string.format("Пока вас не было: +%d R$ продаж/роялти, +%d шагов пирамиды.", robux, delta.Steps or 0), "gold")
+		if (delta.Sold or 0) > 0 then
+			PlayerService.Notify(session.Player, string.format("Пока вас не было, купили яиц: %d (R$ %d до комиссии Roblox).", delta.Sold or 0, delta.Robux or 0), "gold")
 		end
 		PlayerService.ApplyDelta(session, delta)
 	end
@@ -329,11 +236,8 @@ local function onPlayerAdded(player: Player)
 		Name = player.DisplayName,
 		Loaded = false,
 		Owns = {},
-		NestEggs = { main = {}, heir1 = {}, heir2 = {} },
-		LayProgress = { main = 0, heir1 = 0, heir2 = 0 },
-		ChickenModels = {},
-		LastInvite = 0,
-		FinaleDeadline = 0,
+		NestEggs = {},
+		ChickenModel = nil,
 	}
 	Sessions[player] = session
 
@@ -366,18 +270,12 @@ local function onPlayerAdded(player: Player)
 	session.Loaded = true
 
 	S.Booths.Sanitize(session)
-	S.Pyramid.Render(session, false)
-	S.Finale.OnLoad(session)
 	S.Chickens.Setup(session)
-	S.Chickens.RenderMuseum(session)
-	S.Finale.RenderMemorials(session)
 	S.Booths.AssignVip(session)
 	S.Booths.Render(session)
-	S.Chain.OnPlayerJoined(session)
 
 	if player.Character then
 		teleportToPlot(session)
-		PlayerService.UpdateTitle(session)
 	end
 	PlayerService.PushState(session)
 	if S.Data.Mode == "Memory" then
@@ -392,7 +290,6 @@ local function onCharacterAdded(player: Player, character: Model)
 	task.wait(0.1)
 	if session and session.Loaded then
 		teleportToPlot(session)
-		PlayerService.UpdateTitle(session)
 	end
 end
 
@@ -405,15 +302,12 @@ local function onPlayerRemoving(player: Player)
 	if session.Loaded then
 		S.Chickens.Cleanup(session)
 		S.Booths.Cleanup(session)
-		S.Pyramid.Clear(session)
-		S.Finale.Cleanup(session)
 		if session.Plot then
 			session.Plot.Model:SetAttribute("OwnerUserId", nil)
 			session.Plot.OwnerLabel.Text = "Свободный прилавок"
 			session.Plot.BoardBody.Text = ""
 			plotOwners[session.Plot.Index] = nil
 		end
-		session.Data.ActiveChicken.LastSeen = os.time()
 		PlayerService.SaveSession(session, true)
 		session.Loaded = false
 	end
@@ -477,21 +371,6 @@ function PlayerService.Init(services: any)
 				PlayerService.MarkDirty(session)
 			end
 			return true
-		elseif payload == "start" then
-			-- Первое яйцо сразу, чтобы новичку не ждать кладки.
-			local data = session.Data
-			local now = os.clock()
-			if
-				session.Plot
-				and now - (session.TutorialEggAt or -math.huge) > 45
-				and #session.NestEggs.main == 0
-				and data.ActiveChicken.State == "Alive"
-				and data.PyramidTier < Config.Pyramid.Tiers
-			then
-				session.TutorialEggAt = now
-				S.Chickens.LayNow(session)
-			end
-			return true
 		end
 		return false, "Некорректный запрос"
 	end)
@@ -542,13 +421,12 @@ function PlayerService.Start()
 		end
 	end)
 
-	-- Табло «Зал Династии» и титулы.
+	-- Табло фермы.
 	task.spawn(function()
 		while true do
 			task.wait(3)
 			for _, session in PlayerService.All() do
 				S.Booths.UpdateBoard(session)
-				PlayerService.UpdateTitle(session)
 			end
 		end
 	end)

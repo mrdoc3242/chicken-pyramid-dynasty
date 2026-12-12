@@ -1,5 +1,5 @@
 --!strict
--- Chicken Pyramid: Dynasty of Fortune — клиентская точка входа.
+-- Chicken Pyramid — клиентская точка входа.
 -- Весь интерфейс генерируется скриптом (адаптивно для ПК, мобильных и консолей).
 
 local Players = game:GetService("Players")
@@ -149,12 +149,8 @@ Remotes.Event("Fx").OnClientEvent:Connect(function(kind: string, payload: any)
 		Windows.Open("Booth")
 	elseif kind == "HatchChoice" then
 		Windows.ShowHatchChoice(payload)
-	elseif kind == "FinaleOffer" then
-		Windows.ShowFinaleOffer(payload)
-	elseif kind == "OpenLetter" then
-		task.delay(1.5, function()
-			Windows.Open("Letter")
-		end)
+	elseif kind == "NeedFeed" then
+		Windows.Open("Shop")
 	end
 	Effects.OnFx(kind, payload)
 end)

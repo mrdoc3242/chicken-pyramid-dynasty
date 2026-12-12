@@ -10,37 +10,42 @@ local Config = {}
 -- 0 = не настроено (кнопка в магазине будет неактивна).
 -- =====================================================================
 Config.GamePasses = {
-	VIP_Booth = 0, -- Неоновый прилавок в центре площади + 2 слота витрины
+	VIP_Booth = 0, -- VIP-место на рынке: неоновый прилавок в центре площади + 2 слота витрины
 	Auto_Collect = 0, -- Автосбор яиц из гнезда
-	Golden_Genes = 0, -- x2 шанс редких мутаций
-	Second_Chicken = 0, -- Второе гнездо наследника
 }
 
 Config.DevProducts = {
-	Extend_Life = 0, -- +3 яйца Вершины перед превращением в памятник
+	Buy_Egg = 0, -- Яйцо от фермы (первое яйцо для новичка; цену 100 R$ задайте в Creator Hub)
+	Feed_1 = 0, -- Порция корма (хватает на 1 яйцо)
+	Feed_5 = 0, -- Мешок корма: 5 порций
+	Extra_Egg = 0, -- Улучшение курицы: 6 яиц вместо 5
 	Server_Shout = 0, -- Объявление на весь сервер с телепортом к прилавку
-	Server_Luck = 0, -- 10 минут ускоренной кладки для всего сервера
-	Skip_Royalty_Slot = 0, -- Выкуп слота «Яйца Роялти»
+}
+
+-- Сколько порций корма даёт каждый продукт.
+Config.FeedPacks = {
+	Feed_1 = 1,
+	Feed_5 = 5,
 }
 
 -- Отображаемые названия и описания (без обещаний дохода).
 Config.ShopText = {
-	VIP_Booth = { Title = "VIP-прилавок", Desc = "Неоновый прилавок в центре площади и +2 слота витрины." },
+	VIP_Booth = { Title = "VIP-место на рынке", Desc = "Неоновый прилавок в центре площади и +2 слота витрины." },
 	Auto_Collect = { Title = "Автосбор", Desc = "Яйца сами попадают в рюкзак." },
-	Golden_Genes = { Title = "Золотые гены", Desc = "Вдвое выше шанс Золотых, Алмазных и Радужных мутаций." },
-	Second_Chicken = { Title = "Второе гнездо", Desc = "Ещё одно гнездо наследника на участке." },
-	Extend_Life = { Title = "Продлить жизнь", Desc = "Курица на вершине снесёт ещё 3 яйца Вершины." },
+	Buy_Egg = { Title = "Яйцо от фермы", Desc = "Одно яйцо в рюкзак. Из него можно вылупить курицу." },
+	Feed_1 = { Title = "Порция корма", Desc = "1 порция: хватает на одно яйцо." },
+	Feed_5 = { Title = "Мешок корма", Desc = "5 порций: на всю жизнь обычной курицы." },
+	Extra_Egg = { Title = "Крепкая курица", Desc = "Ваша курица снесёт 6 яиц вместо 5. Один раз на курицу." },
 	Server_Shout = { Title = "Глашатай", Desc = "Объявление на весь сервер с кнопкой телепорта к вашему прилавку." },
-	Server_Luck = { Title = "Удача сервера", Desc = "10 минут ускоренной кладки для всех куриц на сервере." },
-	Skip_Royalty_Slot = { Title = "Выкуп роялти", Desc = "Превращает ваше Яйцо Роялти в обычное (или пропускает следующее)." },
 }
 
 -- =====================================================================
 -- 2. ДАННЫЕ
 -- =====================================================================
 Config.Data = {
-	StoreName = "ChickenPyramid_Players_v1",
-	InboxStoreName = "ChickenPyramid_Inbox_v1",
+	-- v2: новая концепция (курица на 5 яиц), старые сохранения v1 не подхватываются.
+	StoreName = "ChickenPyramid_Players_v2",
+	InboxStoreName = "ChickenPyramid_Inbox_v2",
 	AutosaveInterval = 60,
 	SessionLockTimeout = 150, -- сек: чужая блокировка старше этого считается брошенной
 	LoadRetries = 6,
@@ -51,66 +56,39 @@ Config.Data = {
 -- 3. РЕЖИМ ТЕСТА В STUDIO
 -- =====================================================================
 Config.Studio = {
-	-- Тестовые покупки в Studio НЕ двигают пирамиду (требование ТЗ).
+	-- Тестовые покупки чужих пропусков в Studio не засчитываются как продажа.
 	CountTestPurchasesAsProgress = false,
 	-- Панель отладки (видна только в Studio).
 	DebugPanel = true,
-	-- В Studio можно выставить яйцо с ID "test", чтобы проверить цикл без реальных пропусков.
+	-- В Studio можно выставить яйцо без настоящего пропуска, чтобы проверить цикл.
 	AllowTestListings = true,
+	-- В Studio курица несётся быстрее, чтобы не ждать 2 часа (сек на яйцо; 0 = как в игре).
+	LayInterval = 60,
 }
 
 -- =====================================================================
--- 4. КЛАДКА
+-- 4. КУРИЦА И ЯЙЦА
 -- =====================================================================
-Config.Laying = {
-	BaseInterval = 25, -- сек между яйцами при множителе 1
-	CircleMultiplier = 1.25, -- x1.25 скорости за каждый круг
-	HotChainBonus = 0.30, -- +30% пока цепь горячая
-	ServerLuckBonus = 0.50, -- +50% во время «Удачи сервера»
-	HeirIntervalMultiplier = 1.4, -- наследники несутся чуть медленнее
+Config.Chicken = {
+	LayInterval = 2 * 60 * 60, -- 1 яйцо в 2 часа (таймер идёт, только пока курица сыта и чистая)
+	BaseEggs = 5, -- столько яиц курица сносит за жизнь
+	ExtraEggs = 1, -- +1 яйцо от улучшения «Крепкая курица»
 	MaxEggsInNest = 6,
+	OfflineProgress = true, -- таймер идёт и пока игрок не в игре (не больше одного яйца)
+}
+
+Config.Egg = {
+	Price = 100, -- фиксированная цена яйца на рынке, R$ (цена пропуска продавца должна быть ровно такой)
 }
 
 Config.Inventory = {
 	MaxEggs = 40,
-	MaxMuseum = 6,
 }
 
 Config.Booth = {
 	BaseSlots = 3,
 	VipExtraSlots = 2,
 	PurchasePromptTimeout = 120,
-}
-
-Config.Pyramid = {
-	Tiers = 10,
-	-- Сколько шагов (подтверждённых продаж) нужно на каждый ярус.
-	StepsPerTier = { 2, 2, 2, 3, 3, 3, 3, 4, 4, 1 },
-	BlockSize = 4,
-}
-
-Config.Royalty = {
-	EveryNth = 5,
-}
-
-Config.Chain = {
-	RebirthDuration = 20 * 60,
-	SaleExtend = 5 * 60,
-	InviteExtend = 2 * 60,
-	InviteCooldown = 90,
-	FriendJoinExtend = 10 * 60,
-	MaxDuration = 60 * 60,
-}
-
-Config.Finale = {
-	RiseTime = 4,
-	ExtendWindow = 30, -- сек на решение «Продлить жизнь»
-	ExtendEggs = 3,
-	ExtendEggInterval = 3,
-}
-
-Config.ServerLuck = {
-	Duration = 10 * 60,
 }
 
 Config.PlatformFee = 0.30 -- комиссия Roblox, показывается в UI честно
@@ -139,12 +117,12 @@ Config.Sounds = {
 	Lay = "rbxassetid://15675055424", -- Roblox UI Cute Pop
 	Cluck = "rbxassetid://77584650945481", -- chicken cluck
 	Collect = "rbxassetid://9116394545", -- мягкий волшебный перезвон
-	Block = "rbxassetid://9125874628", -- камень встаёт на место
-	TierUp = "rbxassetid://1839901345", -- APM Powered Up Chimes
+	TierUp = "rbxassetid://1839901345", -- APM Powered Up Chimes (улучшение курицы)
 	Sale = "rbxassetid://9113728042", -- кассовый аппарат
 	Hatch = "rbxassetid://9113959343", -- треск скорлупы
-	Finale = "rbxassetid://1836473422", -- APM Victory Fanfare Sting
-	Rebirth = "rbxassetid://1841822723", -- APM Egyptian Mirage (sting)
+	Finale = "rbxassetid://1836473422", -- APM Victory Fanfare Sting (обучение пройдено)
+	Rebirth = "rbxassetid://1841822723", -- APM Egyptian Mirage (курица ушла на покой)
+	Wash = "rbxassetid://9119293555", -- плеск воды (мытьё)
 	Button = "rbxassetid://15675059323", -- Roblox UI Bright Click
 	Open = "rbxassetid://15674975792", -- Roblox UI Whoosh
 	Step = "rbxassetid://9126073001", -- звонкий «динь»
@@ -158,12 +136,12 @@ Config.SoundFallback = {
 	Lay = "rbxasset://sounds/electronicpingshort.wav",
 	Cluck = "rbxasset://sounds/electronicpingshort.wav",
 	Collect = "rbxasset://sounds/clickfast.wav",
-	Block = "rbxasset://sounds/collide.wav",
 	TierUp = "rbxasset://sounds/victory.wav",
 	Sale = "rbxasset://sounds/electronicpingshort.wav",
 	Hatch = "rbxasset://sounds/clickfast.wav",
 	Finale = "rbxasset://sounds/victory.wav",
 	Rebirth = "rbxasset://sounds/victory.wav",
+	Wash = "rbxasset://sounds/swoosh.wav",
 	Button = "rbxasset://sounds/button.wav",
 	Open = "rbxasset://sounds/swoosh.wav",
 	Step = "rbxasset://sounds/electronicpingshort.wav",

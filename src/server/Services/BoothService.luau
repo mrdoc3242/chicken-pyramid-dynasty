@@ -1,7 +1,7 @@
 --!strict
--- Прилавки: привязка яиц к Gamepass / T-Shirt игрока с серверной проверкой владения,
--- витрина на участке и VIP-стенд на площади, Яйца Роялти с золотой рамкой,
--- табло «Зал Династии», обработка всех ProximityPrompt.
+-- Прилавки: привязка яиц к Gamepass / T-Shirt игрока с серверной проверкой владения
+-- и фиксированной цены, витрина на участке и VIP-место на площади, табло фермы,
+-- обработка всех ProximityPrompt (покупка, гнездо, кормушка, мойка).
 
 local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -26,9 +26,6 @@ function BoothService.SlotCount(session: any): number
 end
 
 local function slotAllowed(session: any, key: string): boolean
-	if key == "P" then
-		return true
-	end
 	local n = tonumber(key)
 	return n ~= nil and n >= 1 and n <= BoothService.SlotCount(session) and math.floor(n) == n
 end
@@ -38,7 +35,7 @@ function BoothService.Sanitize(session: any)
 	local data = session.Data
 	for key, listing in data.Listings do
 		local egg = S.Chickens.FindInventoryEgg(session, listing.EggId)
-		if not egg or not slotAllowed(session, key) or egg.Purchased or (listing.Test and not RunService:IsStudio()) then
+		if not egg or not slotAllowed(session, key) or (listing.Test and not RunService:IsStudio()) then
 			data.Listings[key] = nil
 		end
 	end
@@ -91,17 +88,17 @@ local function isUserCreator(creator: any, userId: number): boolean
 	return isUser and id == userId
 end
 
--- Возвращает ok, цена|ошибка, название.
-function BoothService.ValidateItem(itemType: string, itemId: number, creatorUserId: number, minPrice: number): (boolean, any, string?)
+-- Возвращает ok, цена|ошибка, название. exactPrice — цена должна быть ровно такой (nil = любая).
+function BoothService.ValidateItem(itemType: string, itemId: number, creatorUserId: number, exactPrice: number?): (boolean, any, string?)
 	if not ITEM_TYPES[itemType] then
 		return false, "Неизвестный тип товара"
 	end
 	local ok, info = getInfo(itemType, itemId)
 	if not ok then
-		return false, "Товар не найден. Проверьте ID и тип (Gamepass / T-Shirt)."
+		return false, "Товар не найден. Проверьте ссылку (нужен Gamepass или футболка)."
 	end
 	if itemType == "TShirt" and not CLOTHING_ASSET_TYPES[tonumber(info.AssetTypeId) or 0] then
-		return false, "Этот ID не является футболкой/одеждой"
+		return false, "Это не пропуск и не футболка"
 	end
 	if not isUserCreator(info.Creator, creatorUserId) then
 		return false, "Этот товар создан не вами (нужен личный, не групповой)"
@@ -113,8 +110,8 @@ function BoothService.ValidateItem(itemType: string, itemId: number, creatorUser
 	if price <= 0 then
 		return false, "У товара не задана цена"
 	end
-	if price < minPrice then
-		return false, string.format("Цена %d R$ ниже минимума для этого яйца (%d R$)", price, minPrice)
+	if exactPrice and price ~= exactPrice then
+		return false, string.format("Цена товара %d R$, а яйцо стоит ровно %d R$. Поставьте цену %d R$ в Creator Hub.", price, exactPrice, exactPrice)
 	end
 	return true, price, tostring(info.Name)
 end
@@ -129,10 +126,10 @@ local function clearDisplay(booth: any)
 	end
 end
 
-local function makeBillboard(parent: BasePart, lines: { string }, royalty: boolean, studsOffset: number): BillboardGui
+local function makeBillboard(parent: BasePart, lines: { string }, studsOffset: number): BillboardGui
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Info"
-	gui.Size = UDim2.fromOffset(royalty and 230 or 190, royalty and 96 or 74)
+	gui.Size = UDim2.fromOffset(190, 74)
 	gui.StudsOffset = Vector3.new(0, studsOffset, 0)
 	gui.MaxDistance = 60
 	gui.LightInfluence = 0
@@ -146,9 +143,9 @@ local function makeBillboard(parent: BasePart, lines: { string }, royalty: boole
 	corner.CornerRadius = UDim.new(0, 10)
 	corner.Parent = frame
 	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = royalty and 4 or 1.5
-	stroke.Color = royalty and Color3.fromRGB(255, 200, 40) or Color3.fromRGB(255, 255, 255)
-	stroke.Transparency = royalty and 0 or 0.6
+	stroke.Thickness = 1.5
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Transparency = 0.6
 	stroke.Parent = frame
 	local layout = Instance.new("UIListLayout")
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -160,7 +157,7 @@ local function makeBillboard(parent: BasePart, lines: { string }, royalty: boole
 		label.Size = UDim2.new(1, -8, 1 / #lines, 0)
 		label.Font = i == 1 and Enum.Font.GothamBold or Enum.Font.GothamMedium
 		label.TextScaled = true
-		label.TextColor3 = (royalty and i == #lines) and Color3.fromRGB(255, 210, 70) or Color3.new(1, 1, 1)
+		label.TextColor3 = i == 2 and Color3.fromRGB(255, 210, 70) or Color3.new(1, 1, 1)
 		label.Text = text
 		label.LayoutOrder = i
 		label.Parent = frame
@@ -183,29 +180,20 @@ local function renderBooth(booth: any, session: any?)
 
 	local rotation = (booth.Model:FindFirstChild("Counter") :: BasePart).CFrame.Rotation
 	for key, slotPart in booth.Slots do
-		local topY: number
-		if key == "P" then
-			topY = slotPart.Position.Y + slotPart.Size.X / 2 + 0.3
-		else
-			topY = slotPart.Position.Y + slotPart.Size.Y / 2
-		end
+		local topY = slotPart.Position.Y + slotPart.Size.Y / 2
 		local baseCF = CFrame.new(slotPart.Position.X, topY, slotPart.Position.Z) * rotation
 		local listing = session.Data.Listings[key]
 		local egg = listing and S.Chickens.FindInventoryEgg(session, listing.EggId)
 		if listing and egg then
-			local model = S.Models.BuildEgg(baseCF, egg.Rarity, egg.IsRoyalty, 1.1)
+			local model = S.Models.BuildEgg(baseCF, "Common", false, 1.1)
 			model.Name = "Listing_" .. key
 			model.Parent = display
 			local shell = model.PrimaryPart :: BasePart
-			local lines = {
-				GameData.GetEggDisplayName(egg),
+			makeBillboard(shell, {
+				"Яйцо",
 				string.format("R$ %d%s", listing.Price, listing.Test and " (тест)" or ""),
-				string.format("Род: %s · пок. %d", egg.CreatorName, egg.Generation or 1),
-			}
-			if egg.IsRoyalty then
-				table.insert(lines, "Royalty Egg: 100% Robux goes to " .. egg.AncestorName)
-			end
-			makeBillboard(shell, lines, egg.IsRoyalty, 3.4)
+				"Продаёт " .. session.Player.DisplayName,
+			}, 3.4)
 			local prompt = Instance.new("ProximityPrompt")
 			prompt.Name = "BuyPrompt"
 			prompt.ActionText = string.format("Купить за R$ %d", listing.Price)
@@ -217,24 +205,6 @@ local function renderBooth(booth: any, session: any?)
 			prompt:SetAttribute("OwnerUserId", session.UserId)
 			prompt:SetAttribute("SlotKey", key)
 			prompt.Parent = shell
-		elseif key == "P" then
-			-- Предсмертное яйцо / яйцо Вершины ждёт привязки товара на пьедестале.
-			local waiting: any = nil
-			for _, e in session.Data.Inventory do
-				if (e.Rarity == "Deathbed" or e.Rarity == "Apex") and not e.Purchased and not BoothService.FindListingByEgg(session, e.EggId) then
-					waiting = e
-					break
-				end
-			end
-			if waiting then
-				local model = S.Models.BuildEgg(baseCF, waiting.Rarity, false, 1.1)
-				model.Name = "Waiting_P"
-				model.Parent = display
-				makeBillboard(model.PrimaryPart :: BasePart, {
-					GameData.GetEggDisplayName(waiting),
-					string.format("Ожидает товара от %d R$", GameData.GetEggMinPrice(waiting)),
-				}, true, 3.4)
-			end
 		elseif not slotAllowed(session, key) then
 			local holder = Instance.new("Part")
 			holder.Name = "Locked_" .. key
@@ -244,10 +214,10 @@ local function renderBooth(booth: any, session: any?)
 			holder.Size = Vector3.one
 			holder.CFrame = baseCF * CFrame.new(0, 1, 0)
 			holder.Parent = display
-			makeBillboard(holder, { "VIP-слот", "пропуск «VIP-прилавок»" }, false, 1)
+			makeBillboard(holder, { "VIP-слот", "VIP-место на рынке" }, 1)
 		end
 	end
-	booth.Glow.Brightness = S.Chain.IsHot(session) and 2.5 or 0
+	booth.Glow.Brightness = booth.IsVip and 0.8 or 0
 end
 
 function BoothService.Render(session: any)
@@ -257,16 +227,6 @@ function BoothService.Render(session: any)
 	renderBooth(session.Plot.Booth, session)
 	if session.VipBooth then
 		renderBooth(session.VipBooth, session)
-	end
-end
-
-function BoothService.UpdateGlow(session: any)
-	local hot = S.Chain.IsHot(session)
-	if session.Plot then
-		session.Plot.Booth.Glow.Brightness = hot and 2.5 or 0
-	end
-	if session.VipBooth then
-		session.VipBooth.Glow.Brightness = hot and 3 or 0.8
 	end
 end
 
@@ -297,36 +257,32 @@ function BoothService.Cleanup(session: any)
 end
 
 -- ---------------------------------------------------------------------
--- Табло «Зал Династии»
+-- Табло фермы
 -- ---------------------------------------------------------------------
-function BoothService.CountDescendantsOnServer(userId: number): number
-	local count = 0
-	for _, s in S.Players.All() do
-		for _, heir in s.Data.HeirChickens do
-			if heir.AncestorUserId == userId then
-				count += 1
-			end
-		end
-	end
-	return count
-end
-
 function BoothService.UpdateBoard(session: any)
 	if not session.Plot then
 		return
 	end
 	local data = session.Data
-	local style = GameData.GetCircleStyle(data.Circle)
-	session.Plot.BoardTitle.Text = "Зал Династии · " .. session.Player.DisplayName
-	session.Plot.BoardBody.Text = table.concat({
-		string.format("<b>Круг:</b> %s (%s)", GameData.Roman(data.Circle), style.Name),
-		string.format("<b>Пирамида:</b> ярус %d / %d", data.PyramidTier, Config.Pyramid.Tiers),
+	local chicken = data.Chicken
+	local chickenLine: string
+	if chicken then
+		chickenLine = string.format("<b>Курица:</b> %s · яиц %d/%d · %s", chicken.Name, chicken.EggsLaid, chicken.MaxEggs, S.Chickens.StatusText(chicken))
+	else
+		chickenLine = "<b>Курица:</b> нет — вылупите из яйца"
+	end
+	local text = table.concat({
+		chickenLine,
+		string.format("<b>Корм:</b> %d порц.", data.Feed),
+		string.format("<b>Яиц в рюкзаке:</b> %d", #data.Inventory),
+		string.format("<b>Снесено яиц:</b> %d", data.EggsLaid),
 		string.format("<b>Продано яиц:</b> %d", data.EggsSold),
-		string.format("<b>Потомков на сервере:</b> %d", BoothService.CountDescendantsOnServer(session.UserId)),
-		string.format("<b>Вылуплено из ваших яиц:</b> %d", data.AncestorData.DescendantsHatched),
-		string.format("<b>Robux династии:</b> %s R$ (роялти: %s)", GameData.FormatNumber(data.TotalRobuxEarned), GameData.FormatNumber(data.RoyaltyRobuxEarned)),
-		string.format("<b>Памятников:</b> %d", #data.MemorialList),
+		string.format("<b>Куриц вырастило:</b> %d", data.Stats.ChickensHatched),
 	}, "\n")
+	session.Plot.BoardTitle.Text = "Ферма · " .. session.Player.DisplayName
+	if session.Plot.BoardBody.Text ~= text then
+		session.Plot.BoardBody.Text = text
+	end
 end
 
 -- ---------------------------------------------------------------------
@@ -425,7 +381,7 @@ function BoothService.AutoFetch(session: any): (boolean, any)
 		if i > Config.AutoFetch.MaxResults * 2 then
 			break
 		end
-		local valid, price, name = BoothService.ValidateItem(c.Type, c.Id, session.UserId, 0)
+		local valid, price, name = BoothService.ValidateItem(c.Type, c.Id, session.UserId, nil)
 		if valid then
 			table.insert(results, { Id = c.Id, Type = c.Type, Price = price, Name = name })
 		end
@@ -486,37 +442,15 @@ local function setListing(session: any, payload: any): (boolean, string?)
 	if not egg then
 		return false, "Яйцо не найдено в рюкзаке"
 	end
-	if egg.Purchased then
-		return false, "Купленные яйца ставятся в Музей или вылупляются"
-	end
-	if key == "P" and egg.Rarity ~= "Deathbed" and egg.Rarity ~= "Apex" then
-		return false, "Пьедестал — только для Предсмертного яйца и Яиц Вершины"
-	end
 
 	local listing: any
-	if egg.IsRoyalty then
-		-- Яйцо Роялти всегда привязано к товару предка.
-		local hasAsset = (egg.AncestorAssetId or 0) > 0
-		local ok, priceOrErr = false, "У предка нет привязанного товара"
-		if hasAsset then
-			ok, priceOrErr = BoothService.ValidateItem(egg.AncestorAssetType, egg.AncestorAssetId, egg.AncestorUserId, 0)
-		end
-		if not ok then
-			if RunService:IsStudio() and Config.Studio.AllowTestListings then
-				listing = { EggId = eggId, ItemId = egg.AncestorAssetId, ItemType = egg.AncestorAssetType, Price = GameData.GetEggMinPrice(egg), Test = true }
-			else
-				return false, "Товар предка недоступен: " .. tostring(priceOrErr)
-			end
-		else
-			listing = { EggId = eggId, ItemId = egg.AncestorAssetId, ItemType = egg.AncestorAssetType, Price = priceOrErr }
-		end
-	else
+	do
 		if type(itemType) ~= "string" or not (ITEM_TYPES[itemType] or itemType == "Auto") then
 			itemType = "Auto"
 		end
 		local isTest = type(rawId) == "string" and rawId:lower():gsub("%s", "") == "test"
 		if RunService:IsStudio() and Config.Studio.AllowTestListings and isTest then
-			listing = { EggId = eggId, ItemId = 0, ItemType = itemType == "Auto" and "GamePass" or itemType, Price = GameData.GetEggMinPrice(egg), Test = true }
+			listing = { EggId = eggId, ItemId = 0, ItemType = itemType == "Auto" and "GamePass" or itemType, Price = Config.Egg.Price, Test = true }
 		elseif isTest then
 			return false, "Тестовая продажа работает только в Roblox Studio"
 		else
@@ -524,7 +458,6 @@ local function setListing(session: any, payload: any): (boolean, string?)
 			if not itemId or itemId <= 0 or itemId ~= math.floor(itemId) or itemId > 1e15 then
 				return false, "Вставьте ссылку на ваш пропуск или футболку (или их номер)"
 			end
-			local minPrice = GameData.GetEggMinPrice(egg)
 			local order: { string }
 			if hinted then
 				order = { hinted }
@@ -535,7 +468,7 @@ local function setListing(session: any, payload: any): (boolean, string?)
 			end
 			local lastErr: any = "Товар не найден"
 			for _, t in order do
-				local ok, priceOrErr = BoothService.ValidateItem(t, itemId, session.UserId, minPrice)
+				local ok, priceOrErr = BoothService.ValidateItem(t, itemId, session.UserId, Config.Egg.Price)
 				if ok then
 					listing = { EggId = eggId, ItemId = itemId, ItemType = t, Price = priceOrErr }
 					break
@@ -591,20 +524,14 @@ function BoothService.Init(services: any)
 		end
 		local slot: string? = if type(payload.Slot) == "string" then payload.Slot else nil
 		if slot == nil then
-			slot = nil
-			local special = egg.Rarity == "Deathbed" or egg.Rarity == "Apex"
-			if special and not session.Data.Listings.P then
-				slot = "P"
-			else
-				for i = 1, BoothService.SlotCount(session) do
-					if not session.Data.Listings[tostring(i)] then
-						slot = tostring(i)
-						break
-					end
+			for i = 1, BoothService.SlotCount(session) do
+				if not session.Data.Listings[tostring(i)] then
+					slot = tostring(i)
+					break
 				end
 			end
 			if not slot then
-				return false, "Все слоты витрины заняты. Снимите одно яйцо или откройте VIP-прилавок."
+				return false, "Все слоты витрины заняты. Снимите одно яйцо или купите VIP-место на рынке."
 			end
 		end
 		if payload.Test then
@@ -652,28 +579,22 @@ function BoothService.Start()
 			else
 				S.Players.Notify(player, "Это чужой прилавок. Подойдите к яйцу на витрине, чтобы купить.", "info")
 			end
-		elseif kind == "CollectNest" then
-			local nest = prompt.Parent :: BasePart
-			local plotModel = nest and nest.Parent
-			if session.Plot and plotModel == session.Plot.Model then
-				local key = nest:GetAttribute("NestKey")
-				if type(key) == "string" then
-					local ok, msg = S.Chickens.Collect(session, key)
-					S.Players.Notify(player, msg or "", ok and "success" or "warn")
-				end
+		elseif kind == "CollectNest" or kind == "Feed" or kind == "Wash" then
+			local target = prompt.Parent :: Instance
+			local plotModel = target and target.Parent
+			if not (session.Plot and plotModel == session.Plot.Model) then
+				S.Players.Notify(player, "Это ферма другого игрока", "warn")
+				return
+			end
+			local ok, msg
+			if kind == "CollectNest" then
+				ok, msg = S.Chickens.Collect(session)
+			elseif kind == "Feed" then
+				ok, msg = S.Chickens.Feed(session)
 			else
-				S.Players.Notify(player, "Это гнездо другого игрока", "warn")
+				ok, msg = S.Chickens.Wash(session)
 			end
-		end
-	end)
-
-	-- Свечение прилавков горячей цепи.
-	task.spawn(function()
-		while true do
-			task.wait(2)
-			for _, session in S.Players.All() do
-				BoothService.UpdateGlow(session)
-			end
+			S.Players.Notify(player, msg or "", ok and "success" or "warn")
 		end
 	end)
 end
