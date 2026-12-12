@@ -101,98 +101,86 @@ local function isShown(obj: GuiObject): boolean
 	return obj:IsDescendantOf(player:WaitForChild("PlayerGui"))
 end
 
-local function countListings(state: any): number
-	local n = 0
-	for _ in state.Listings do
-		n += 1
-	end
-	return n
-end
-
 -- ---------------------------------------------------------------------
 -- Шаги
 -- ---------------------------------------------------------------------
-local isTouch = Theme.IsTouch
-local collectHint = isTouch and "коснитесь кнопки «Собрать яйца» над гнездом" or "нажмите <b>E</b>"
 
 local STEPS: { Step } = {
 	{
 		Icon = "🐔",
-		Title = "Добро пожаловать в Chicken Pyramid!",
-		Text = "Ваша курица несёт яйца. Вы продаёте их другим игрокам на своём прилавке, а каждая продажа достраивает пирамиду. На 10-м ярусе курица поднимается на вершину и становится легендой!\n\nПройдём первый круг вместе — это около минуты.",
+		Title = "Добро пожаловать в Hen Haven!",
+		Text = string.format("Здесь вы выращиваете кур. Курица вылупляется из яйца, сносит до <b>%d яиц</b> (по одному раз в 2 часа) и уходит на покой. Все её яйца — ваши: вылупите новую курицу, продайте яйцо на рынке или нарисуйте на нём свой рисунок.\n\nПокажем всё за минуту.", Config.Chicken.BaseEggs),
 		Manual = true,
 		NextText = "Поехали! ▸",
 	},
 	{
-		Icon = "🥚",
-		Title = "Соберите первое яйцо",
-		Text = "Курица уже снесла яйцо в <b>Гнезде династии</b>. Идите по золотой дорожке к гнезду и " .. collectHint .. ".",
-		World = function()
-			return plotChild("MainNest")
-		end,
-		OnEnter = function()
-			enterData.Inventory = App.State and #App.State.Inventory or 0
-			App.Action("Tutorial", "start")
-		end,
-		Done = function(state)
-			return #state.Inventory > (enterData.Inventory or 0)
-		end,
-	},
-	{
-		Icon = "🎒",
-		Title = "Откройте рюкзак",
-		Text = "Отлично, яйцо у вас! Все яйца хранятся в рюкзаке. Нажмите кнопку <b>«Яйца»</b>.",
+		Icon = "✨",
+		Title = "Откройте Магазин",
+		Text = "Сначала нужно яйцо. Его можно купить у других игроков на рынке (площадь в центре) или в Магазине. Нажмите кнопку <b>«Магазин»</b>.",
 		Gui = function()
-			return Hud.Get("Inventory")
+			return Hud.Get("Shop")
 		end,
 		Done = function()
-			return Windows.IsOpen("Inventory")
+			return Windows.IsOpen("Shop")
 		end,
 	},
 	{
-		Icon = "🏪",
-		Title = "Отправьте яйцо на прилавок",
-		Text = "Своё яйцо можно продать другим игрокам. Нажмите <b>«На прилавок»</b> под яйцом.",
-		Gui = function()
-			return tagged("Tut_ToBooth")
-		end,
-		Done = function()
-			return Windows.IsOpen("Sell")
-		end,
-	},
-	{
-		Icon = "🏷",
-		Title = "Как выставить яйцо",
-		Text = "Яйцо покупают через ваш <b>пропуск</b> (Game Pass) или футболку. Выберите любой вариант:\n• <b>«Тест в Studio»</b> — проверить без настоящего пропуска;\n• нажмите <b>«Выставить»</b> у своего пропуска в списке;\n• или вставьте <b>ссылку</b> на пропуск.\nНет пропуска? Ниже есть инструкция на 2 минуты.",
+		Icon = "🛒",
+		Title = "Что есть в Магазине",
+		Text = "• <b>Яйцо</b> — из него вылупится курица;\n• <b>Корм</b> — без него курица не несётся (1 порция = 1 яйцо);\n• <b>Крепкая курица</b> — 4 яйца вместо 3;\n• <b>VIP-место на рынке</b> — прилавок в центре площади.",
 		Manual = true,
 		NextText = "Понятно ▸",
 		Gui = function()
-			return tagged("Tut_SellOptions")
-		end,
-		OnEnter = function()
-			enterData.Listings = App.State and countListings(App.State) or 0
-		end,
-		Done = function(state)
-			return countListings(state) > (enterData.Listings or 0)
+			return tagged("Tut_ShopEgg")
 		end,
 	},
 	{
-		Icon = "🏛",
-		Title = "Стройте пирамиду",
-		Text = "Когда другой игрок покупает яйцо с вашей витрины, пирамида растёт. Полупрозрачный контур на участке показывает её будущий размер — <b>10 ярусов</b>. Чем выше ярус, тем ценнее яйца.",
+		Icon = "🐣",
+		Title = "Вылупите курицу",
+		Text = "Купленное яйцо попадает в рюкзак (<b>«Яйца»</b>). Нажмите под ним <b>«Вылупить»</b> — курица поселится в гнезде на вашем участке.",
 		Manual = true,
 		NextText = "Дальше ▸",
-		World = function()
-			return plotChild("PyramidGround")
+		Gui = function()
+			return Hud.Get("Inventory")
 		end,
 		OnEnter = function()
 			Windows.CloseAll()
 		end,
 	},
 	{
-		Icon = "🔥",
+		Icon = "🌾",
+		Title = "Кормите и мойте",
+		Text = "Яйцо зреет, только пока курица <b>сыта</b> и <b>чистая</b>. Кормушка и мойка стоят у гнезда (подойдите и нажмите E) или нажмите кнопки в окне <b>«Курица»</b>. Корм покупается в Магазине, мытьё бесплатно. После каждого яйца — снова покормить и помыть. <font color=\"#FF7A50\">Без корма 12 часов курица погибает!</font>",
+		Manual = true,
+		NextText = "Дальше ▸",
+		World = function()
+			return plotChild("Feeder")
+		end,
+	},
+	{
+		Icon = "🌻",
+		Title = "Ферма и награды",
+		Text = "Яйца портятся через <b>3 дня</b> и превращаются в <b>удобрение</b> для грядок. Урожай, задания и мини-игра приносят <b>монеты</b> — на них в окне <b>«Ферма»</b> покупаются новые гнёзда, грядки и украшения. Загляните в <b>«Награды»</b> за ежедневным подарком.",
+		Manual = true,
+		NextText = "Дальше ▸",
+		Gui = function()
+			return Hud.Get("Farm")
+		end,
+	},
+	{
+		Icon = "🏪",
+		Title = "Продавайте яйца",
+		Text = string.format("Лишние яйца можно выставить на свой прилавок. Цена фиксированная — <b>%d R$</b>: покупатель платит через ваш пропуск (Game Pass) с такой ценой. Окно «Выставить яйцо» подскажет, как его создать. Продажи не гарантированы, Roblox берёт 30%%.", Config.Egg.Price),
+		Manual = true,
+		NextText = "Дальше ▸",
+		Gui = function()
+			return Hud.Get("Booth")
+		end,
+	},
+	{
+		Icon = "⏳",
 		Title = "Верхняя панель",
-		Text = "Здесь ваш <b>круг</b>, <b>Цепь Счастья</b> (пока она горячая, курицы несутся быстрее), прогресс <b>пирамиды</b> и продажи. Наведите курсор или коснитесь плашки, чтобы увидеть подсказку.",
+		Text = "Здесь ваши <b>куры</b>, <b>таймер</b> следующего яйца (или сколько осталось до голода), запас <b>корма</b>, продажи и <b>монеты</b>. Наведите курсор или коснитесь плашки, чтобы увидеть подсказку.",
 		Manual = true,
 		NextText = "Дальше ▸",
 		Gui = function()
@@ -212,7 +200,7 @@ local STEPS: { Step } = {
 	{
 		Icon = "❓",
 		Title = "Всё готово!",
-		Text = "Если что-то забудете — нажмите <b>«Помощь»</b>, и обучение откроется снова. Покупайте яйца у соседей, выводите наследников и ведите свою династию к вершине. Удачи!",
+		Text = "Если что-то забудете — нажмите <b>«Помощь»</b>, и обучение откроется снова. Удачи на ферме!",
 		Manual = true,
 		NextText = "Начать игру ✔",
 		Gui = function()

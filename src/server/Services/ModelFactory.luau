@@ -1,5 +1,5 @@
 --!strict
--- Процедурные модели: курица (3 стадии роста), яйца всех редкостей, золотая статуя.
+-- Процедурные модели: курица (обычная и улучшенная «королевская»), яйцо, золотая статуя.
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -33,15 +33,6 @@ end
 ModelFactory.Part = part
 
 export type ChickenStage = "Chick" | "Hen" | "Royal"
-
-function ModelFactory.StageForTier(completedTiers: number): ChickenStage
-	if completedTiers >= 7 then
-		return "Royal"
-	elseif completedTiers >= 3 then
-		return "Hen"
-	end
-	return "Chick"
-end
 
 -- Строит курицу. root — CFrame точки между лапами (на земле), смотрит по LookVector.
 function ModelFactory.BuildChicken(root: CFrame, stage: ChickenStage, options: { Heir: boolean?, Name: string? }?): Model

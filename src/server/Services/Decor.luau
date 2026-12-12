@@ -1,6 +1,6 @@
 --!strict
 -- Атмосфера и декор карты: освещение, небо, пост-эффекты, рельеф (трава, пустыня,
--- дюны, оазисы с водой), пальмы, кусты, цветы, камни, факелы, далёкие пирамиды,
+-- дюны, оазисы с водой), пальмы, кусты, цветы, камни, факелы,
 -- курятники и ограды участков. Всё генерируется процедурно, без ассетов.
 
 local Lighting = game:GetService("Lighting")
@@ -383,42 +383,6 @@ function Decor.Torch(parent: Instance, pos: Vector3, height: number?)
 	return model
 end
 
--- Далёкая ступенчатая пирамида на горизонте.
-function Decor.GiantPyramid(parent: Instance, center: Vector3, base: number, height: number, goldTop: boolean)
-	local model = Instance.new("Model")
-	model.Name = "GiantPyramid"
-	local steps = 14
-	local stepH = height / steps
-	for i = 0, steps - 1 do
-		local w = base * (1 - i / steps)
-		part({
-			Name = "Step",
-			Size = Vector3.new(w, stepH + 0.05, w),
-			CFrame = CFrame.new(center + Vector3.new(0, i * stepH + stepH / 2, 0)),
-			Color = Color3.fromRGB(214, 184, 128):Lerp(Color3.fromRGB(190, 150, 100), (i % 2) * 0.25),
-			Material = Enum.Material.Sandstone,
-			CastShadow = false,
-		}, model)
-	end
-	if goldTop then
-		local cap = part({
-			Name = "Cap",
-			Size = Vector3.new(base / steps, stepH * 1.2, base / steps),
-			CFrame = CFrame.new(center + Vector3.new(0, height + stepH * 0.6, 0)),
-			Color = Color3.fromRGB(255, 205, 70),
-			Material = Enum.Material.Foil,
-			CastShadow = false,
-		}, model)
-		local light = Instance.new("PointLight")
-		light.Color = Color3.fromRGB(255, 210, 120)
-		light.Range = 40
-		light.Brightness = 1
-		light.Parent = cap
-	end
-	model.Parent = parent
-end
-
--- Деревянный курятник с красной крышей.
 function Decor.Coop(parent: Instance, cf: CFrame)
 	local model = Instance.new("Model")
 	model.Name = "Coop"
@@ -539,23 +503,6 @@ function Decor.BuildEnvironment(map: Model)
 	local folder = Instance.new("Folder")
 	folder.Name = "Decor"
 	folder.Parent = map
-
-	-- Далёкие пирамиды
-	local giants = Instance.new("Folder")
-	giants.Name = "Horizon"
-	giants.Parent = folder
-	local defs: { { any } } = {
-		{ 25, 560, 180, 120, true },
-		{ 95, 520, 120, 80, false },
-		{ 160, 600, 210, 140, true },
-		{ 230, 540, 130, 88, false },
-		{ 300, 580, 160, 108, false },
-	}
-	for _, d in defs do
-		local a = math.rad(d[1] :: number)
-		local r = d[2] :: number
-		Decor.GiantPyramid(giants, Vector3.new(math.cos(a) * r, -4, math.sin(a) * r), d[3] :: number, d[4] :: number, d[5] :: boolean)
-	end
 
 	-- Оазисы: пальмы и камни вокруг воды
 	local oasis = Instance.new("Folder")

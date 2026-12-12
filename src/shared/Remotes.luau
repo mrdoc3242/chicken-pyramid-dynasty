@@ -5,7 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local FOLDER_NAME = "ChickenPyramidRemotes"
+local FOLDER_NAME = "HenHavenRemotes"
 
 local EVENTS = {
 	"State", -- сервер -> владелец: снимок личного состояния

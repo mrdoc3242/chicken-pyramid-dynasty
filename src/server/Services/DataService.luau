@@ -37,48 +37,52 @@ local function randomChickenName(): string
 end
 DataService.RandomChickenName = randomChickenName
 
-function DataService.NewChicken(generation: number?): any
+-- Новая курица (вылупляется из яйца). Корм и чистота — на каждое яйцо отдельно.
+function DataService.NewChicken(extraEggs: number?): any
+	local now = os.time()
 	return {
 		Name = randomChickenName(),
-		Generation = generation or 1,
 		EggsLaid = 0,
-		State = "Alive", -- Alive | Finale | Dead
-		ExtendEggsLeft = 0,
-		BornAt = os.time(),
+		MaxEggs = Config.Chicken.BaseEggs + (extraEggs or 0),
+		Upgraded = (extraEggs or 0) > 0,
+		Progress = 0, -- секунды к следующему яйцу
+		Fed = false,
+		Clean = false,
+		HungrySince = now, -- с этого момента курица голодная (12 ч без корма = смерть)
+		HatchedAt = now,
+		LastTick = now,
 	}
 end
 
 function DataService.Default(): any
 	return {
-		Version = 1,
-		Circle = 1,
-		PyramidTier = 0,
-		PyramidSteps = 0,
+		Version = 3,
 		TotalRobuxEarned = 0,
-		RoyaltyRobuxEarned = 0,
 		EggsSold = 0,
 		EggsLaid = 0,
 		NextEggSerial = 1,
 		Inventory = {},
-		Museum = {},
 		Listings = {},
-		ActiveChicken = DataService.NewChicken(1),
-		HeirChickens = {},
-		AncestorData = {
-			DescendantsHatched = 0,
-			RoyaltyEggsSold = 0,
-		},
-		MemorialList = {},
-		ChainExpiresAt = 0,
-		PendingLetter = false,
-		ExtendCredits = 0,
-		BankedSteps = 0,
-		RoyaltySkipCredits = 0,
+		Chickens = {}, -- [слот гнезда "1".."3"] = курица; у новичка пусто
+		Feed = 0, -- порции корма на складе
+		ExtraEggCredits = 0, -- «Крепкая курица», купленная без подходящей курицы
+		Coins = Config.Farm.StartCoins,
+		Fertilizer = 0,
+		Upgrades = {}, -- [Id] = true
+		Garden = {}, -- [номер грядки] = { PlantedAt = os.time() }
+		Daily = { LastDay = 0, Streak = 0 },
+		Quests = { Day = 0, List = {} },
 		TutorialDone = false,
 		ProcessedReceipts = {},
 		Stats = {
-			EggsHatched = 0,
+			ChickensHatched = 0,
+			ChickensRetired = 0,
+			ChickensStarved = 0,
 			EggsBought = 0,
+			EggsRotted = 0,
+			FeedBought = 0,
+			ChicksCaught = 0,
+			Harvests = 0,
 		},
 	}
 end
@@ -90,6 +94,22 @@ local function reconcile(data: any, template: any)
 			data[key] = deepCopy(value)
 		elseif type(value) == "table" and type(data[key]) == "table" and next(value) ~= nil and #value == 0 then
 			reconcile(data[key], value)
+		end
+	end
+end
+
+-- Перенос сохранений первой версии новой концепции (одна курица в поле Chicken).
+local function migrate(data: any)
+	if data.Chicken then
+		data.Chickens = data.Chickens or {}
+		if not data.Chickens["1"] then
+			data.Chickens["1"] = data.Chicken
+		end
+		data.Chicken = nil
+	end
+	for _, c in data.Chickens do
+		if c.HungrySince == nil then
+			c.HungrySince = os.time()
 		end
 	end
 end
@@ -107,7 +127,7 @@ function DataService.Init(_services: any)
 		DataService.Mode = "Memory"
 		store = nil
 		inboxStore = nil
-		warn("[ChickenPyramid] DataStore недоступен, включён режим памяти (прогресс не сохранится): " .. tostring(err))
+		warn("[HenHaven] DataStore недоступен, включён режим памяти (прогресс не сохранится): " .. tostring(err))
 	else
 		DataService.Mode = "DataStore"
 	end
@@ -133,6 +153,7 @@ function DataService.Load(userId: number): (any?, string?)
 		local existing = memoryProfiles[userId]
 		local data = existing and deepCopy(existing) or DataService.Default()
 		reconcile(data, DataService.Default())
+		migrate(data)
 		return data, nil
 	end
 
@@ -160,11 +181,12 @@ function DataService.Load(userId: number): (any?, string?)
 		end)
 		if ok and loaded then
 			reconcile(loaded, DataService.Default())
+			migrate(loaded)
 			return loaded, nil
 		end
 		if not ok then
 			lastErr = tostring(err)
-			warn(string.format("[ChickenPyramid] Ошибка загрузки %d (попытка %d): %s", userId, attempt, tostring(err)))
+			warn(string.format("[HenHaven] Ошибка загрузки %d (попытка %d): %s", userId, attempt, tostring(err)))
 		elseif lockedByOther then
 			lastErr = "Профиль открыт на другом сервере"
 		end
@@ -203,11 +225,11 @@ function DataService.Save(userId: number, data: any, release: boolean?): boolean
 		end)
 	end)
 	if not ok then
-		warn("[ChickenPyramid] Ошибка сохранения " .. userId .. ": " .. tostring(err))
+		warn("[HenHaven] Ошибка сохранения " .. userId .. ": " .. tostring(err))
 		return false
 	end
 	if stolen then
-		warn("[ChickenPyramid] Профиль " .. userId .. " занят другим сервером, сохранение пропущено")
+		warn("[HenHaven] Профиль " .. userId .. " занят другим сервером, сохранение пропущено")
 		return false
 	end
 	return true
@@ -215,17 +237,12 @@ end
 
 export type InboxDelta = {
 	Robux: number?,
-	Royalty: number?,
-	Steps: number?,
 	Sold: number?,
-	RoyaltySold: number?,
-	ChainSeconds: number?,
-	Descendants: number?,
 }
 
-local INBOX_KEYS = { "Robux", "Royalty", "Steps", "Sold", "RoyaltySold", "ChainSeconds", "Descendants" }
+local INBOX_KEYS = { "Robux", "Sold" }
 
--- Начисление игроку, которого нет на этом сервере (роялти предку, продажа после выхода).
+-- Начисление игроку, которого нет на этом сервере (продажа после выхода).
 function DataService.AddToInbox(userId: number, delta: InboxDelta): boolean
 	if DataService.Mode == "Memory" or not inboxStore then
 		local box = memoryInbox[userId] or {}
@@ -246,7 +263,7 @@ function DataService.AddToInbox(userId: number, delta: InboxDelta): boolean
 		end)
 	end)
 	if not ok then
-		warn("[ChickenPyramid] Inbox write failed: " .. tostring(err))
+		warn("[HenHaven] Inbox write failed: " .. tostring(err))
 	end
 	return ok
 end
@@ -279,7 +296,7 @@ function DataService.ClaimInbox(userId: number): InboxDelta?
 		end)
 	end)
 	if not ok then
-		warn("[ChickenPyramid] Inbox claim failed: " .. tostring(err))
+		warn("[HenHaven] Inbox claim failed: " .. tostring(err))
 		return nil
 	end
 	return claimed

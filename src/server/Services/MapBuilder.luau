@@ -1,8 +1,7 @@
 --!strict
 -- Процедурная генерация карты: торговая площадь (MarketSquare), VIP-стенды,
--- 6 участков с гнёздами, прилавками, местом под пирамиду, музеем, аллеей памяти
--- и табло «Зал Династии». Если в Workspace уже есть ChickenPyramidMap с той же
--- структурой имён — используется она.
+-- 6 участков с гнездом, кормушкой, корытом для мытья, прилавком и табло фермы.
+-- Если в Workspace уже есть HenHavenMap с той же структурой имён — используется она.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -29,14 +28,13 @@ export type PlotRecord = {
 	Model: Model,
 	CFrame: CFrame,
 	Booth: BoothRecord,
-	MainNest: BasePart,
-	HeirNests: { BasePart },
-	PyramidOrigin: CFrame,
-	PyramidFolder: Folder,
+	Nests: { BasePart },
+	Beds: { BasePart },
+	ChickSign: BasePart,
+	Feeder: BasePart,
+	WashTub: BasePart,
 	BoardTitle: TextLabel,
 	BoardBody: TextLabel,
-	MuseumSpots: { BasePart },
-	MemorialSpots: { BasePart },
 	Spawn: CFrame,
 	OwnerLabel: TextLabel,
 }
@@ -207,23 +205,6 @@ local function buildBooth(parent: Instance, name: string, cf: CFrame, isVip: boo
 		}, slots)
 		ped:SetAttribute("SlotKey", tostring(i))
 	end
-	local pedestal = make("Part", {
-		Name = "Slot_P",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(6, 4, 4),
-		CFrame = cf * CFrame.new(width / 2 + 4, 3, 0) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(40, 30, 25),
-		Material = Enum.Material.Slate,
-	}, slots)
-	pedestal:SetAttribute("SlotKey", "P")
-	make("Part", {
-		Name = "PedestalTop",
-		Size = Vector3.new(4.6, 0.3, 4.6),
-		CFrame = cf * CFrame.new(width / 2 + 4, 6.1, 0),
-		Color = Color3.fromRGB(255, 196, 50),
-		Material = Enum.Material.Foil,
-	}, booth)
-
 	local manage = make("Part", {
 		Name = "ManagePoint",
 		Size = Vector3.new(3, 3, 1),
@@ -348,7 +329,7 @@ local function buildNest(parent: Instance, name: string, cf: CFrame, label: stri
 		Enabled = false,
 	}, nest)
 	prompt:SetAttribute("Kind", "CollectNest")
-	if name == "MainNest" then
+	if name == "Nest_1" then
 		-- Тихое кудахтанье у главного гнезда
 		local ambience = Sounds.Make("ChickenAmbience", 0.22, nest)
 		ambience.Looped = true
@@ -358,6 +339,191 @@ local function buildNest(parent: Instance, name: string, cf: CFrame, label: stri
 		ambience:Play()
 	end
 	return nest
+end
+
+-- Кормушка: деревянный жёлоб, зерно появляется, когда курица сыта.
+local function buildFeeder(parent: Instance, cf: CFrame): BasePart
+	local trough = make("Part", {
+		Name = "Feeder",
+		Size = Vector3.new(6, 1.6, 2.4),
+		CFrame = cf * CFrame.new(0, 0.8, 0),
+		Color = Color3.fromRGB(140, 96, 56),
+		Material = Enum.Material.WoodPlanks,
+	}, parent)
+	for _, x in { -3.1, 3.1 } do
+		make("Part", {
+			Name = "FeederEnd",
+			Size = Vector3.new(0.3, 2.2, 2.6),
+			CFrame = cf * CFrame.new(x, 1.1, 0),
+			Color = Color3.fromRGB(110, 74, 42),
+			Material = Enum.Material.Wood,
+		}, trough)
+	end
+	make("Part", {
+		Name = "Food",
+		Size = Vector3.new(5.6, 0.3, 2),
+		CFrame = cf * CFrame.new(0, 1.7, 0),
+		Color = Color3.fromRGB(235, 200, 90),
+		Material = Enum.Material.Sand,
+		Transparency = 1,
+		CanCollide = false,
+	}, trough)
+	local signPart = make("Part", {
+		Name = "FeederSign",
+		Size = Vector3.new(4.4, 1.2, 0.25),
+		CFrame = cf * CFrame.new(0, 3.2, -1.2),
+		Color = Color3.fromRGB(30, 22, 16),
+	}, trough)
+	local t, _ = surfaceText(signPart, Enum.NormalId.Front, "🌾 Кормушка", 30)
+	t.Size = UDim2.fromScale(1, 1)
+	local prompt = make("ProximityPrompt", {
+		Name = "FeedPrompt",
+		ActionText = "Покормить",
+		ObjectText = "Кормушка",
+		HoldDuration = 0.3,
+		MaxActivationDistance = 12,
+		RequiresLineOfSight = false,
+		Enabled = false,
+	}, trough)
+	prompt:SetAttribute("Kind", "Feed")
+	return trough
+end
+
+-- Корыто для мытья курицы (бесплатно).
+local function buildWashTub(parent: Instance, cf: CFrame): BasePart
+	local tub = make("Part", {
+		Name = "WashTub",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(1.8, 5, 5),
+		CFrame = cf * CFrame.new(0, 0.9, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(170, 175, 185),
+		Material = Enum.Material.DiamondPlate,
+	}, parent)
+	make("Part", {
+		Name = "Water",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.2, 4.4, 4.4),
+		CFrame = cf * CFrame.new(0, 1.7, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(90, 180, 235),
+		Material = Enum.Material.Glass,
+		Transparency = 0.25,
+		CanCollide = false,
+	}, tub)
+	make("ParticleEmitter", {
+		Name = "Splash",
+		Texture = Decor.SmokeTexture,
+		Rate = 0,
+		Lifetime = NumberRange.new(0.5, 0.9),
+		Speed = NumberRange.new(6, 10),
+		SpreadAngle = Vector2.new(35, 35),
+		EmissionDirection = Enum.NormalId.Right,
+		Acceleration = Vector3.new(0, -30, 0),
+		Color = ColorSequence.new(Color3.fromRGB(200, 240, 255)),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0.1) }),
+	}, tub)
+	local signPart = make("Part", {
+		Name = "WashSign",
+		Size = Vector3.new(4.4, 1.2, 0.25),
+		CFrame = cf * CFrame.new(0, 3.3, -2.8),
+		Color = Color3.fromRGB(30, 22, 16),
+	}, tub)
+	local t, _ = surfaceText(signPart, Enum.NormalId.Front, "🧼 Мойка", 30)
+	t.Size = UDim2.fromScale(1, 1)
+	local prompt = make("ProximityPrompt", {
+		Name = "WashPrompt",
+		ActionText = "Помыть курицу",
+		ObjectText = "Мойка (бесплатно)",
+		HoldDuration = 0.6,
+		MaxActivationDistance = 12,
+		RequiresLineOfSight = false,
+		Enabled = false,
+	}, tub)
+	prompt:SetAttribute("Kind", "Wash")
+	return tub
+end
+
+-- Грядка: земля с бортиками, подпись и подсказка «Посадить / Собрать».
+local function buildBed(parent: Instance, index: number, cf: CFrame): BasePart
+	local bed = make("Part", {
+		Name = "Bed_" .. index,
+		Size = Vector3.new(9, 1, 5.4),
+		CFrame = cf * CFrame.new(0, 0.5, 0),
+		Color = Color3.fromRGB(96, 66, 42),
+		Material = Enum.Material.Ground,
+	}, parent)
+	for _, z in { -2.9, 2.9 } do
+		make("Part", {
+			Name = "BedBorder",
+			Size = Vector3.new(9.6, 1.2, 0.4),
+			CFrame = cf * CFrame.new(0, 0.6, z),
+			Color = Color3.fromRGB(130, 92, 56),
+			Material = Enum.Material.WoodPlanks,
+		}, bed)
+	end
+	local gui = make("BillboardGui", {
+		Name = "Label",
+		Size = UDim2.fromOffset(170, 36),
+		StudsOffsetWorldSpace = Vector3.new(0, 5, 0),
+		LightInfluence = 0,
+		MaxDistance = 60,
+		Enabled = false,
+	}, bed)
+	local frame = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(26, 22, 36), BackgroundTransparency = 0.2 }, gui)
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, frame)
+	make("TextLabel", {
+		Name = "Text",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -12, 1, -6),
+		Position = UDim2.fromOffset(6, 3),
+		Font = Enum.Font.GothamBold,
+		TextScaled = true,
+		TextColor3 = Color3.new(1, 1, 1),
+		Text = "",
+	}, frame)
+	local prompt = make("ProximityPrompt", {
+		Name = "GardenPrompt",
+		ActionText = "Посадить",
+		ObjectText = "Грядка",
+		HoldDuration = 0.4,
+		MaxActivationDistance = 10,
+		RequiresLineOfSight = false,
+		Enabled = false,
+	}, bed)
+	prompt:SetAttribute("Kind", "Garden")
+	prompt:SetAttribute("Bed", index)
+	return bed
+end
+
+-- Табличка мини-игры.
+local function buildChickSign(parent: Instance, cf: CFrame): BasePart
+	for _, x in { -2.6, 2.6 } do
+		make("Part", {
+			Name = "SignLeg",
+			Size = Vector3.new(0.5, 4, 0.5),
+			CFrame = cf * CFrame.new(x, 2, 0),
+			Color = Color3.fromRGB(110, 76, 46),
+			Material = Enum.Material.Wood,
+		}, parent)
+	end
+	local board = make("Part", {
+		Name = "ChickSign",
+		Size = Vector3.new(6.4, 2.8, 0.3),
+		CFrame = cf * CFrame.new(0, 4.6, 0),
+		Color = Color3.fromRGB(30, 22, 16),
+	}, parent)
+	local t, body = surfaceText(board, Enum.NormalId.Front, "🐥 Сбежавшие цыплята", 30)
+	body.Text = "Поймайте цыплят за монеты!"
+	local _ = t
+	local prompt = make("ProximityPrompt", {
+		Name = "MiniGamePrompt",
+		ActionText = "Начать мини-игру",
+		ObjectText = "Сбежавшие цыплята",
+		HoldDuration = 0.3,
+		MaxActivationDistance = 12,
+		RequiresLineOfSight = false,
+	}, board)
+	prompt:SetAttribute("Kind", "MiniGame")
+	return board
 end
 
 local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
@@ -379,32 +545,16 @@ local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
 		Color = Color3.fromRGB(170, 140, 100),
 		Material = Enum.Material.Cobblestone,
 	}, plot)
-	-- Песчаная площадка под пирамиду
-	make("Part", {
-		Name = "PyramidGround",
-		Size = Vector3.new(46, 0.2, 46),
-		CFrame = cf * CFrame.new(18, 0.1, 18),
-		Color = Color3.fromRGB(226, 200, 150),
-		Material = Enum.Material.Sand,
-	}, plot)
-	make("Part", {
-		Name = "PyramidOrigin",
-		Size = Vector3.new(1, 1, 1),
-		CFrame = cf * CFrame.new(18, 0.2, 18),
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-	}, plot)
-	make("Folder", { Name = "Pyramid" }, plot)
-
 	buildBooth(plot, "Booth", cf * CFrame.new(0, 0, -40), false)
-	buildNest(plot, "MainNest", cf * CFrame.new(-22, 0, -12), "Гнездо династии")
-	buildNest(plot, "HeirNest_1", cf * CFrame.new(-36, 0, 10), "Гнездо наследника")
-	buildNest(plot, "HeirNest_2", cf * CFrame.new(-18, 0, 10), "Гнездо наследника II")
+	buildNest(plot, "Nest_1", cf * CFrame.new(-22, 0, -12), "Гнездо")
+	buildNest(plot, "Nest_2", cf * CFrame.new(-38, 0, 12), "Гнездо")
+	buildNest(plot, "Nest_3", cf * CFrame.new(-22, 0, 18), "Гнездо")
+	buildFeeder(plot, cf * CFrame.new(-11, 0, -14))
+	buildWashTub(plot, cf * CFrame.new(-22, 0, 3))
 
-	-- Табло «Зал Династии»
+	-- Табло фермы
 	local boardPart = make("Part", {
-		Name = "DynastyBoard",
+		Name = "FarmBoard",
 		Size = Vector3.new(16, 10, 0.6),
 		CFrame = cf * CFrame.new(-36, 7, -26),
 		Color = Color3.fromRGB(30, 22, 16),
@@ -418,47 +568,16 @@ local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
 			Material = Enum.Material.Wood,
 		}, plot)
 	end
-	surfaceText(boardPart, Enum.NormalId.Front, "Зал Династии", 30)
+	surfaceText(boardPart, Enum.NormalId.Front, "Ферма", 30)
 
-	-- Музей купленных яиц
-	local shelf = make("Part", {
-		Name = "MuseumShelf",
-		Size = Vector3.new(26, 4, 4),
-		CFrame = cf * CFrame.new(-30, 2, 34),
-		Color = Color3.fromRGB(120, 80, 50),
-		Material = Enum.Material.WoodPlanks,
-	}, plot)
-	local museumSign = make("Part", {
-		Name = "MuseumSign",
-		Size = Vector3.new(12, 2, 0.3),
-		CFrame = cf * CFrame.new(-30, 6.5, 35.8),
-		Color = Color3.fromRGB(30, 22, 16),
-	}, plot)
-	local mt, _ = surfaceText(museumSign, Enum.NormalId.Front, "Музей яиц", 30)
-	mt.Size = UDim2.fromScale(1, 1)
-	local museumSpots = make("Folder", { Name = "MuseumSpots" }, plot)
-	for i = 1, Config.Inventory.MaxMuseum do
-		make("Part", {
-			Name = "Spot" .. i,
-			Size = Vector3.new(1, 0.2, 1),
-			CFrame = shelf.CFrame * CFrame.new(-11 + (i - 1) * 4.4, 2.1, 0),
-			Transparency = 1,
-			CanCollide = false,
-		}, museumSpots)
+	-- Огород: грядки для удобрения из протухших яиц
+	for i, x in { 12, 24, 36 } do
+		buildBed(plot, i, cf * CFrame.new(x, 0, 16))
 	end
+	Decor.HayBale(plot, cf * CFrame.new(24, 0, 28) * CFrame.Angles(0, math.rad(15), 0))
 
-	-- Аллея памяти
-	local memorials = make("Folder", { Name = "MemorialSpots" }, plot)
-	for i = 1, 8 do
-		local spotCF = cf * CFrame.new(-42 + (i - 1) * 12, 0, 45)
-		make("Part", {
-			Name = "Spot" .. i,
-			Size = Vector3.new(4, 1, 4),
-			CFrame = spotCF * CFrame.new(0, 0.5, 0),
-			Color = Color3.fromRGB(200, 190, 170),
-			Material = Enum.Material.Marble,
-		}, memorials)
-	end
+	-- Табличка мини-игры «Сбежавшие цыплята»
+	buildChickSign(plot, cf * CFrame.new(14, 0, -28))
 
 	make("Part", {
 		Name = "SpawnPoint",
@@ -708,16 +827,7 @@ function MapBuilder.Build(): { Plots: { PlotRecord }, VipBooths: { BoothRecord }
 		local plot = plotsFolder:FindFirstChild("Plot_" .. i) :: Model
 		local base = plot:FindFirstChild("Base") :: BasePart
 		local cf = base.CFrame * CFrame.new(0, 1, 0)
-		local boardTitle, boardBody = boardLabels(plot:FindFirstChild("DynastyBoard") :: BasePart)
-
-		local museum: { BasePart } = {}
-		for m = 1, Config.Inventory.MaxMuseum do
-			table.insert(museum, (plot:FindFirstChild("MuseumSpots") :: Folder):FindFirstChild("Spot" .. m) :: BasePart)
-		end
-		local memorial: { BasePart } = {}
-		for m = 1, 8 do
-			table.insert(memorial, (plot:FindFirstChild("MemorialSpots") :: Folder):FindFirstChild("Spot" .. m) :: BasePart)
-		end
+		local boardTitle, boardBody = boardLabels(plot:FindFirstChild("FarmBoard") :: BasePart)
 
 		local booth = resolveBooth(plot:FindFirstChild("Booth") :: Model, false)
 		table.insert(plotsOut, {
@@ -725,14 +835,13 @@ function MapBuilder.Build(): { Plots: { PlotRecord }, VipBooths: { BoothRecord }
 			Model = plot,
 			CFrame = cf,
 			Booth = booth,
-			MainNest = plot:FindFirstChild("MainNest") :: BasePart,
-			HeirNests = { plot:FindFirstChild("HeirNest_1") :: BasePart, plot:FindFirstChild("HeirNest_2") :: BasePart },
-			PyramidOrigin = (plot:FindFirstChild("PyramidOrigin") :: BasePart).CFrame,
-			PyramidFolder = plot:FindFirstChild("Pyramid") :: Folder,
+			Nests = { plot:FindFirstChild("Nest_1") :: BasePart, plot:FindFirstChild("Nest_2") :: BasePart, plot:FindFirstChild("Nest_3") :: BasePart },
+			Beds = { plot:FindFirstChild("Bed_1") :: BasePart, plot:FindFirstChild("Bed_2") :: BasePart, plot:FindFirstChild("Bed_3") :: BasePart },
+			ChickSign = plot:FindFirstChild("ChickSign") :: BasePart,
+			Feeder = plot:FindFirstChild("Feeder") :: BasePart,
+			WashTub = plot:FindFirstChild("WashTub") :: BasePart,
 			BoardTitle = boardTitle,
 			BoardBody = boardBody,
-			MuseumSpots = museum,
-			MemorialSpots = memorial,
 			Spawn = (plot:FindFirstChild("SpawnPoint") :: BasePart).CFrame,
 			OwnerLabel = booth.Sign,
 		})

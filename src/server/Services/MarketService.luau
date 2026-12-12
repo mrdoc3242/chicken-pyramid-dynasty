@@ -1,14 +1,14 @@
 --!strict
--- Покупки: сделки между игроками (Gamepass / T-Shirt продавца), засчитываются ТОЛЬКО по
--- серверным событиям PromptGamePassPurchaseFinished / PromptPurchaseFinished и только для
--- покупки, инициированной сервером. Тестовые покупки в Studio и отмены не двигают пирамиду.
--- Собственные пропуска разработчика и Developer Products (ProcessReceipt, идемпотентно).
+-- Покупки: сделки между игроками (Gamepass / T-Shirt продавца за фиксированные 100 R$),
+-- засчитываются ТОЛЬКО по серверным событиям PromptGamePassPurchaseFinished /
+-- PromptPurchaseFinished и только для покупки, инициированной сервером. Тестовые покупки
+-- в Studio и отмены яйцо не передают.
+-- Магазин разработчика: пропуска и Developer Products (ProcessReceipt, идемпотентно).
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameData = require(ReplicatedStorage.Shared.GameData)
@@ -37,7 +37,6 @@ local function applyOwnership(session: any)
 	S.Booths.Sanitize(session)
 	S.Booths.AssignVip(session)
 	S.Booths.Render(session)
-	S.Chickens.OnOwnershipChanged(session)
 	S.Players.MarkDirty(session)
 end
 
@@ -80,35 +79,16 @@ function MarketService.CompleteSale(buyer: any, pending: any, simulated: boolean
 	-- Покупатель получает яйцо (всегда, даже если продавец вышел — оплата уже прошла).
 	local newEgg = S.Data.DeepCopy(egg)
 	newEgg.EggId = S.Data.NewEggId(buyer.Data, buyer.UserId)
-	newEgg.Purchased = true
+	newEgg.Source = "Bought"
 	newEgg.PurchasedFrom = pending.SellerName
 	newEgg.PurchasedPrice = price
-	newEgg.IsRoyalty = false
-	if egg.IsRoyalty then
-		newEgg.HatchAncestorUserId = egg.AncestorUserId
-		newEgg.HatchAncestorName = egg.AncestorName
-		newEgg.HatchAssetId = egg.AncestorAssetId
-		newEgg.HatchAssetType = egg.AncestorAssetType
-	else
-		newEgg.HatchAncestorUserId = egg.CreatorUserId
-		newEgg.HatchAncestorName = egg.CreatorName
-		newEgg.HatchAssetId = pending.ItemId
-		newEgg.HatchAssetType = pending.ItemType
-	end
 	S.Chickens.AddToInventory(buyer, newEgg, true)
 	buyer.Data.Stats.EggsBought += 1
 
-	local rarity = GameData.Rarities[egg.Rarity]
-	local steps = 1 + (rarity and rarity.BonusSteps or 0)
-	if egg.IsRoyalty then
-		S.Players.Credit(egg.AncestorUserId, { Royalty = price, RoyaltySold = 1 })
-		S.Players.Credit(pending.SellerUserId, { Steps = steps, Sold = 1, ChainSeconds = Config.Chain.SaleExtend })
-	else
-		S.Players.Credit(pending.SellerUserId, { Robux = price, Steps = steps, Sold = 1, ChainSeconds = Config.Chain.SaleExtend })
-	end
+	S.Players.Credit(pending.SellerUserId, { Robux = price, Sold = 1 })
 
 	if seller and seller.Loaded then
-		S.Players.Notify(seller.Player, string.format("%s купил(а) %s за R$ %d! +%d шаг(а) пирамиды, цепь разогрета.", buyer.Player.DisplayName, GameData.GetEggDisplayName(egg), price, steps), "gold")
+		S.Players.Notify(seller.Player, string.format("%s купил(а) ваше яйцо за R$ %d!", buyer.Player.DisplayName, price), "gold")
 		S.Players.Fx(seller.Player, "Sale", { Price = price })
 		S.Players.SaveSoon(seller)
 	end
@@ -118,7 +98,6 @@ function MarketService.CompleteSale(buyer: any, pending: any, simulated: boolean
 		Seller = pending.SellerName,
 		Buyer = buyer.Player.DisplayName,
 		Price = price,
-		Royalty = egg.IsRoyalty and egg.AncestorName or nil,
 		Simulated = simulated,
 	})
 	S.Players.MarkDirty(buyer)
@@ -163,10 +142,6 @@ function MarketService.RequestBuy(buyer: any, ownerUserId: number, key: string)
 		S.Players.Notify(player, "Это ваш прилавок — яйца покупают другие игроки.", "info")
 		return
 	end
-	if egg.IsRoyalty and egg.AncestorUserId == buyer.UserId then
-		S.Players.Notify(player, "Это Яйцо Роялти вашего же рода — товар принадлежит вам.", "info")
-		return
-	end
 	if buyer.PendingPurchase and os.clock() - buyer.PendingPurchase.Time < Config.Booth.PurchasePromptTimeout then
 		S.Players.Notify(player, "Сначала завершите текущую покупку", "warn")
 		return
@@ -178,9 +153,7 @@ function MarketService.RequestBuy(buyer: any, ownerUserId: number, key: string)
 	end
 
 	-- Повторная проверка товара (цена могла измениться).
-	local expectedCreator = egg.IsRoyalty and egg.AncestorUserId or seller.UserId
-	local minPrice = egg.IsRoyalty and 0 or GameData.GetEggMinPrice(egg)
-	local ok, priceOrErr = S.Booths.ValidateItem(listing.ItemType, listing.ItemId, expectedCreator, minPrice)
+	local ok, priceOrErr = S.Booths.ValidateItem(listing.ItemType, listing.ItemId, seller.UserId, Config.Egg.Price)
 	if not ok then
 		S.Players.Notify(player, "Товар продавца недоступен: " .. tostring(priceOrErr), "warn")
 		return
@@ -223,41 +196,30 @@ end
 -- ---------------------------------------------------------------------
 -- Developer Products
 -- ---------------------------------------------------------------------
+local function giveShopEgg(session: any)
+	local egg = S.Chickens.NewEgg(session, { Source = "Shop", CreatorName = "Ферма" })
+	S.Chickens.AddToInventory(session, egg, true)
+	session.Data.Stats.EggsBought += 1
+	S.Players.Notify(session.Player, "Яйцо от фермы в рюкзаке! Откройте «Яйца» и вылупите курицу.", "gold")
+	S.Players.Fx(session.Player, "HatchChoice", { EggId = egg.EggId, Name = GameData.GetEggDisplayName(egg), From = "магазина" })
+end
+
+local function feedHandler(amount: number): (session: any) -> ()
+	return function(session)
+		S.Chickens.AddFeed(session, amount)
+		S.Players.Notify(session.Player, string.format("+%d порц. корма. Подойдите к кормушке, чтобы покормить курицу.", amount), "gold")
+	end
+end
+
 local productHandlers: { [string]: (session: any) -> () } = {
-	Extend_Life = function(session)
-		if not S.Finale.ApplyExtend(session) then
-			session.Data.ExtendCredits += 1
-			S.Players.Notify(session.Player, "«Продлить жизнь» сохранено и сработает на следующей вершине.", "gold")
-		end
+	Buy_Egg = giveShopEgg,
+	Feed_1 = feedHandler(Config.FeedPacks.Feed_1),
+	Feed_5 = feedHandler(Config.FeedPacks.Feed_5),
+	Extra_Egg = function(session)
+		S.Chickens.ApplyExtraEgg(session)
 	end,
 	Server_Shout = function(session)
 		S.Players.Global("Shout", { UserId = session.UserId, Name = session.Player.DisplayName })
-	end,
-	Server_Luck = function(session)
-		local now = os.time()
-		local current = (Workspace:GetAttribute("ServerLuckUntil") :: number?) or 0
-		local untilTime = math.max(now, current) + Config.ServerLuck.Duration
-		Workspace:SetAttribute("ServerLuckUntil", untilTime)
-		S.Players.Global("Luck", { Name = session.Player.DisplayName, Until = untilTime })
-		for _, s in S.Players.All() do
-			S.Players.MarkDirty(s)
-		end
-	end,
-	Skip_Royalty_Slot = function(session)
-		for _, egg in session.Data.Inventory do
-			if egg.IsRoyalty then
-				egg.IsRoyalty = false
-				egg.AncestorAssetId = 0
-				egg.AncestorAssetType = ""
-				S.Booths.OnEggRemoved(session, egg.EggId) -- снимаем с витрины, т.к. товар меняется
-				S.Players.Notify(session.Player, "Яйцо Роялти выкуплено — теперь оно ваше.", "gold")
-				S.Players.MarkDirty(session)
-				return
-			end
-		end
-		session.Data.RoyaltySkipCredits += 1
-		S.Players.Notify(session.Player, "Следующее Яйцо Роялти будет полностью вашим.", "gold")
-		S.Players.MarkDirty(session)
 	end,
 }
 
@@ -277,14 +239,14 @@ local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	local name = productById[receipt.ProductId]
 	local handler = name and productHandlers[name]
 	if not handler then
-		warn("[ChickenPyramid] Неизвестный продукт " .. tostring(receipt.ProductId))
+		warn("[HenHaven] Неизвестный продукт " .. tostring(receipt.ProductId))
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local ok, err = pcall(function()
 		(handler :: (any) -> ())(session)
 	end)
 	if not ok then
-		warn("[ChickenPyramid] Ошибка выдачи продукта: " .. tostring(err))
+		warn("[HenHaven] Ошибка выдачи продукта: " .. tostring(err))
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	table.insert(data.ProcessedReceipts, receipt.PurchaseId)
@@ -313,15 +275,10 @@ local function debugSimulateSale(session: any): (boolean, string?)
 		end
 	end
 	if not egg then
-		for _, e in session.Data.Inventory do
-			if not e.Purchased then
-				egg = e
-				break
-			end
-		end
+		egg = session.Data.Inventory[1]
 	end
 	if not egg then
-		egg = S.Chickens.NewEgg(session, {})
+		egg = S.Chickens.NewEgg(session, { Source = "Test" })
 		S.Chickens.AddToInventory(session, egg, true)
 	end
 	local pending = {
@@ -331,7 +288,7 @@ local function debugSimulateSale(session: any): (boolean, string?)
 		EggSnapshot = S.Data.DeepCopy(egg),
 		ItemId = listing and listing.ItemId or 0,
 		ItemType = listing and listing.ItemType or "GamePass",
-		Price = listing and listing.Price or GameData.GetEggMinPrice(egg),
+		Price = Config.Egg.Price,
 		Time = os.clock(),
 	}
 	MarketService.CompleteSale(session, pending, true)
@@ -375,26 +332,13 @@ function MarketService.Init(services: any)
 
 	P.RegisterAction("DebugSimulateSale", studioOnly(debugSimulateSale))
 	P.RegisterAction("DebugLay", studioOnly(function(session): ...any
-		S.Chickens.DebugLay(session)
-		return true, "Яйца снесены"
+		return S.Chickens.DebugLay(session)
 	end))
-	P.RegisterAction("DebugTier", studioOnly(function(session): ...any
-		local data = session.Data
-		if data.ActiveChicken.State ~= "Alive" then
-			return false, "Курица уже на вершине"
-		end
-		local needed = GameData.StepsForTier(Config.Pyramid.StepsPerTier, data.PyramidTier + 1)
-		S.Pyramid.AddSteps(session, math.max(1, needed - data.PyramidSteps))
-		return true, "Ярус достроен"
-	end))
-	P.RegisterAction("DebugChain", studioOnly(function(session): ...any
-		S.Chain.Extend(session, Config.Chain.SaleExtend, "debug")
-		return true, "Цепь разогрета"
-	end))
-	P.RegisterAction("DebugCoolChain", studioOnly(function(session): ...any
-		session.Data.ChainExpiresAt = 0
+	P.RegisterAction("DebugGiveEgg", studioOnly(function(session): ...any
+		local egg = S.Chickens.NewEgg(session, { Source = "Test" })
+		S.Chickens.AddToInventory(session, egg, true)
 		P.MarkDirty(session)
-		return true, "Цепь остыла"
+		return true, "Яйцо добавлено в рюкзак"
 	end))
 	P.RegisterAction("DebugProduct", studioOnly(function(session, payload): ...any
 		if type(payload) ~= "string" or not productHandlers[payload] then
@@ -416,18 +360,35 @@ function MarketService.Init(services: any)
 		return true, payload .. ": " .. (session.Owns[payload] and "вкл" or "выкл")
 	end))
 	P.RegisterAction("DebugReset", studioOnly(function(session): ...any
+		S.MiniGame.Cleanup(session)
 		S.Chickens.Cleanup(session)
-		S.Finale.Cleanup(session)
+		S.Farm.Cleanup(session)
 		session.Data = S.Data.Default()
-		session.NestEggs = { main = {}, heir1 = {}, heir2 = {} }
-		session.LayProgress = { main = 0, heir1 = 0, heir2 = 0 }
-		S.Pyramid.Restyle(session)
+		session.Data.TutorialDone = true
+		session.MiniGameReadyAt = nil
 		S.Chickens.Setup(session)
-		S.Chickens.RenderMuseum(session)
-		S.Finale.RenderMemorials(session)
+		S.Farm.Setup(session)
 		S.Booths.Render(session)
 		P.MarkDirty(session)
 		return true, "Прогресс сброшен"
+	end))
+	P.RegisterAction("DebugAgeEggs", studioOnly(function(session): ...any
+		return S.Chickens.DebugAgeEggs(session)
+	end))
+	P.RegisterAction("DebugStarve", studioOnly(function(session): ...any
+		return S.Chickens.DebugStarve(session)
+	end))
+	P.RegisterAction("DebugCoins", studioOnly(function(session): ...any
+		S.Farm.AddCoins(session, 1000, "Тест")
+		session.Data.Fertilizer += 3
+		S.Farm.Refresh(session)
+		return true, "+1000 монет и +3 удобрения"
+	end))
+	P.RegisterAction("DebugNewDay", studioOnly(function(session): ...any
+		session.Data.Daily.LastDay -= 1
+		session.Data.Quests.Day = -1
+		P.MarkDirty(session)
+		return true, "Наступил новый день"
 	end))
 end
 
