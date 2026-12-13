@@ -118,6 +118,8 @@ end)
 
 App.Music = Music
 
+-- Окно чата перенесено вниз слева в default.project.json (ChatWindowConfiguration).
+
 function App.StartTutorial(fromHelp: boolean?)
 	Windows.CloseAll()
 	Tutorial.Start(fromHelp)

@@ -34,6 +34,21 @@
         "EnvironmentDiffuseScale": 1,
         "EnvironmentSpecularScale": 1
       }
+    },
+    "TextChatService": {
+      "ChatWindowConfiguration": {
+        "$className": "ChatWindowConfiguration",
+        "$properties": {
+          "VerticalAlignment": "Bottom",
+          "HorizontalAlignment": "Left"
+        }
+      },
+      "ChatInputBarConfiguration": {
+        "$className": "ChatInputBarConfiguration"
+      },
+      "$properties": {
+        "ChatVersion": "TextChatService"
+      }
     }
   }
 }

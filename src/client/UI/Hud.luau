@@ -159,7 +159,7 @@ local function menuButton(name: string, icon: string, label: string, color: Colo
 		Name = name,
 		Text = "",
 		AutoButtonColor = false,
-		Size = UDim2.fromOffset(58, 58),
+		Size = UDim2.fromOffset(64, 64),
 		BackgroundColor3 = color,
 		LayoutOrder = order,
 		Parent = menu,
@@ -170,8 +170,8 @@ local function menuButton(name: string, icon: string, label: string, color: Colo
 	Theme.Label({
 		Name = "Glyph",
 		Text = icon,
-		Size = UDim2.new(1, -16, 0, 26),
-		Position = UDim2.fromOffset(8, 4),
+		Size = UDim2.new(1, -24, 0, 28),
+		Position = UDim2.fromOffset(12, 5),
 		ZIndex = 2,
 		Parent = button,
 	})
@@ -179,9 +179,9 @@ local function menuButton(name: string, icon: string, label: string, color: Colo
 		Name = "Caption",
 		Text = label,
 		Font = Theme.FontBlack,
-		Size = UDim2.new(1, -4, 0, 14),
-		Position = UDim2.new(0, 2, 1, -18),
-		MaxTextSize = 11,
+		Size = UDim2.new(1, -4, 0, 16),
+		Position = UDim2.new(0, 2, 1, -21),
+		MaxTextSize = 12,
 		ZIndex = 2,
 		Parent = button,
 	})
@@ -213,18 +213,19 @@ end
 local function buildMenu()
 	menu = Theme.New("Frame", {
 		Name = "Menu",
-		-- Внизу слева: сверху слева находится окно чата Roblox.
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 10, 1, -10),
-		Size = UDim2.fromOffset(186, 250),
+		-- Сверху слева под панелью: внизу слева на телефонах джойстик,
+		-- а окно чата на ПК перенесено вниз (Main.client).
+		AnchorPoint = Vector2.new(0, 0),
+		Position = UDim2.new(0, 10, 0, 72),
+		Size = UDim2.fromOffset(204, 274),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
 	Theme.New("UIGridLayout", {
-		CellSize = UDim2.fromOffset(58, 58),
+		CellSize = UDim2.fromOffset(64, 64),
 		CellPadding = UDim2.fromOffset(6, 6),
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		VerticalAlignment = Enum.VerticalAlignment.Bottom,
+		VerticalAlignment = Enum.VerticalAlignment.Top,
 		Parent = menu,
 	})
 

@@ -618,11 +618,12 @@ function Theme.Window(parent: Instance, name: string, title: string, size: Vecto
 		end
 		-- Окно не залезает на верхнюю панель (сверху ~80 px) и, если хватает ширины, на меню слева.
 		local top = if avail.Y > 420 then 80 else 8
-		local side = if avail.X >= size.X + 400 then 200 else 8
+		local side = if avail.X >= size.X + 440 then 220 else 8
 		local w = math.min(size.X, avail.X - side * 2)
-		local h = math.min(size.Y, avail.Y - top - 12)
+		local bottom = 24
+		local h = math.min(size.Y, avail.Y - top - bottom)
 		frame.Size = UDim2.fromOffset(w, h)
-		frame.Position = UDim2.new(0.5, 0, 0.5, (top - 12) / 2)
+		frame.Position = UDim2.new(0.5, 0, 0.5, (top - bottom) / 2)
 	end
 	if parent:IsA("GuiObject") then
 		parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)

@@ -310,8 +310,16 @@ end
 -- ОБЩЕЕ
 -- =====================================================================
 local function newScroll(w: Theme.Window): (ScrollingFrame, () -> number)
+	-- При перерисовке (обновление состояния) сохраняем позицию прокрутки.
+	local old = w.Content:FindFirstChild("Scroll")
+	local keep = if old and old:IsA("ScrollingFrame") then old.CanvasPosition else nil
 	clear(w.Content)
 	local scroll = Theme.Scroll(w.Content)
+	if keep and keep.Y > 0 then
+		task.defer(function()
+			scroll.CanvasPosition = keep
+		end)
+	end
 	Theme.List(scroll, 8)
 	local order = 0
 	return scroll, function(): number
@@ -1280,6 +1288,9 @@ function Windows.Open(name: string, arg: any?)
 		return
 	end
 	lastArg[name] = arg
+	if not w.IsOpen() then
+		clear(w.Content) -- новое окно всегда открывается с начала списка
+	end
 	local render = renderers[name]
 	if render then
 		render(arg)
