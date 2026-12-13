@@ -532,7 +532,7 @@ local function renderPlant(arg: any?)
 	end
 	local top = card(scroll, 56, nextOrder())
 	local fert = Theme.Button({
-		Text = string.format("%s Удобрить (🌱 %d) — урожай ×2", if plantFertilize then "☑" else "☐", state.Fertilizer),
+		Text = string.format("🌱 Удобрить (%d): %s — урожай ×2", state.Fertilizer, if plantFertilize then "ВКЛ" else "ВЫКЛ"),
 		Color = if plantFertilize then C.Green else C.PanelLight,
 		Size = UDim2.new(1, -24, 0, 40),
 		Position = UDim2.fromOffset(12, 8),

@@ -148,10 +148,11 @@ end
 local function billboard(parent: BasePart, name: string, height: number, width: number?): TextLabel
 	local gui = make("BillboardGui", {
 		Name = name,
-		Size = UDim2.fromOffset(width or 190, 40),
+		-- Размер в стадах: вдали подпись уменьшается и не загромождает экран.
+		Size = UDim2.fromScale((width or 190) / 40, 1),
 		StudsOffsetWorldSpace = Vector3.new(0, height, 0),
 		LightInfluence = 0,
-		MaxDistance = 70,
+		MaxDistance = 55,
 	}, parent)
 	local frame = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(26, 22, 36), BackgroundTransparency = 0.2 }, gui)
 	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, frame)
