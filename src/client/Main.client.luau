@@ -145,12 +145,8 @@ Remotes.Event("Notify").OnClientEvent:Connect(function(text: string, kind: strin
 end)
 
 Remotes.Event("Fx").OnClientEvent:Connect(function(kind: string, payload: any)
-	if kind == "OpenBooth" then
-		Windows.Open("Booth")
-	elseif kind == "HatchChoice" then
-		Windows.ShowHatchChoice(payload)
-	elseif kind == "NeedFeed" then
-		Windows.Open("Shop")
+	if kind == "Open" and type(payload) == "table" then
+		Windows.Open(payload.Name, payload.Arg)
 	end
 	Effects.OnFx(kind, payload)
 end)

@@ -1,8 +1,10 @@
 --!strict
--- Жизненный цикл игрока: загрузка профиля, выдача участка, снимок состояния для клиента,
--- маршрутизация действий клиента (с лимитом частоты), начисления, автосейв, BindToClose.
+-- Жизненный цикл игрока: загрузка профиля, выдача фермы, снимок состояния для клиента,
+-- маршрутизация действий клиента (с лимитом частоты) и подсказок ProximityPrompt,
+-- автосейв, BindToClose.
 
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -16,6 +18,7 @@ local S: any = nil
 local Sessions: { [Player]: any } = {}
 local plotOwners: { [number]: Player } = {}
 local actionHandlers: { [string]: (session: any, payload: any) -> ...any } = {}
+local promptHandlers: { [string]: { OwnerOnly: boolean, Fn: (session: any, prompt: ProximityPrompt, owner: any) -> () } } = {}
 local rateBuckets: { [Player]: { Count: number, Reset: number } } = {}
 
 local StateEvent: RemoteEvent
@@ -66,6 +69,11 @@ function PlayerService.RegisterAction(name: string, handler: (session: any, payl
 	actionHandlers[name] = handler
 end
 
+-- ownerOnly = true: подсказка работает только на своей ферме.
+function PlayerService.RegisterPrompt(kind: string, ownerOnly: boolean, handler: (session: any, prompt: ProximityPrompt, owner: any) -> ())
+	promptHandlers[kind] = { OwnerOnly = ownerOnly, Fn = handler }
+end
+
 function PlayerService.Notify(player: Player, text: string, kind: string?)
 	NotifyEvent:FireClient(player, text, kind or "info")
 end
@@ -91,91 +99,69 @@ function PlayerService.MarkDirty(session: any)
 	end)
 end
 
-local function eggForClient(session: any, egg: any): any
-	return {
-		RotAt = S.Chickens.RotAt(egg),
-		Drawing = egg.Drawing,
-		CanDraw = S.Chickens.CanDraw(session, egg),
-		EggId = egg.EggId,
-		CreatorName = egg.CreatorName,
-		CreatorUserId = egg.CreatorUserId,
-		Source = egg.Source,
-		PurchasedFrom = egg.PurchasedFrom,
-		DisplayName = GameData.GetEggDisplayName(egg),
-	}
-end
-
 function PlayerService.BuildSnapshot(session: any): any
 	local data = session.Data
-	local inventory = {}
-	for _, egg in data.Inventory do
-		table.insert(inventory, eggForClient(session, egg))
-	end
-	local chickens = {}
-	for _, slot in { "1", "2", "3" } do
-		local c = data.Chickens[slot]
-		if c then
-			table.insert(chickens, {
-				Slot = slot,
-				Name = c.Name,
-				EggsLaid = c.EggsLaid,
-				MaxEggs = c.MaxEggs,
-				Upgraded = c.Upgraded == true,
-				Fed = c.Fed == true,
-				Clean = c.Clean == true,
-				-- Серверное время, когда созреет яйцо (0 — пока не сыта/не чистая).
-				ReadyAt = if S.Chickens.CanLay(c) then os.time() + (S.Chickens.LayInterval() - c.Progress) else 0,
-				-- Серверное время голодной смерти (0 — сыта).
-				StarveAt = if c.Fed then 0 else S.Chickens.StarveAt(c),
+	local F = S.Farm
+	local fields = {}
+	if session.Plot then
+		for i = 1, #session.Plot.Fields do
+			local state, f = F.FieldState(session, i)
+			table.insert(fields, {
+				Index = i,
+				State = state,
+				Crop = f and f.Crop,
+				RipeAt = if f and f.Crop then f.PlantedAt + f.Duration else 0,
+				Fertilized = f and f.Fertilized == true,
 			})
 		end
 	end
-	local beds = {}
-	for i = 1, 3 do
-		local state, progress = S.Farm.BedState(session, i)
-		local plant = data.Garden[tostring(i)]
-		table.insert(beds, {
-			State = state,
-			Progress = progress,
-			RipeAt = if plant then plant.PlantedAt + GameData.Seconds("GrowTime") else 0,
-		})
+	local nextField, nextFieldIndex = F.NextFieldCost(session)
+	local stall = {}
+	for i = 1, S.Stall.SlotCount(session) do
+		local l = data.Stall[tostring(i)]
+		if l then
+			table.insert(stall, { Slot = i, Id = l.Id, Item = l.Item, Qty = l.Qty, Price = l.Price, ListedAt = l.ListedAt })
+		end
 	end
+	local nextBarnCost = if data.BarnUpgrades < Config.Barn.MaxUpgrades then Config.Barn.UpgradeCost(data.BarnUpgrades + 1) else 0
 	return {
 		UserId = session.UserId,
-		TotalRobuxEarned = data.TotalRobuxEarned,
-		EggsSold = data.EggsSold,
-		EggsLaid = data.EggsLaid,
-		Inventory = inventory,
-		InventoryMax = Config.Inventory.MaxEggs,
-		Listings = data.Listings,
-		BoothSlots = S.Booths.SlotCount(session),
-		Owns = session.Owns,
-		Chickens = chickens,
-		NestSlots = S.Chickens.NestCount(session),
 		Coins = data.Coins,
+		Level = data.Level,
+		Xp = data.Xp,
+		XpNeed = GameData.XpToNext(data.Level),
+		TotalXp = data.TotalXp,
+		Items = data.Items,
+		BarnUsed = F.BarnUsed(session),
+		BarnCap = F.BarnCapacity(session),
+		NextBarnCost = nextBarnCost,
 		Fertilizer = data.Fertilizer,
-		Upgrades = data.Upgrades,
-		Beds = beds,
-		BedCount = S.Farm.BedCount(session),
+		Fields = fields,
+		NextField = if nextField then { Cost = nextField.Cost, Level = nextField.Level, Index = nextFieldIndex } else nil,
+		Pens = S.Animals.Snapshot(session),
+		PendingAnimals = data.PendingAnimals,
+		Buildings = S.Production.Snapshot(session),
+		Orders = data.Orders,
+		Stall = stall,
+		StallSlots = S.Stall.SlotCount(session),
+		Painted = data.Painted,
+		Decor = data.Decor,
+		BoostUntil = data.BoostUntil,
+		Likes = data.Likes,
+		LikesLeft = S.Leaderboard.LikesLeft(session),
+		NextRotAt = F.NextRotAt(session),
+		Owns = session.Owns,
 		Rewards = S.Rewards.Snapshot(session),
 		MiniGame = S.MiniGame.Snapshot(session),
+		Stats = data.Stats,
 		ServerTime = os.time(),
 		StarveTime = GameData.Seconds("StarveTime"),
 		RotTime = GameData.Seconds("RotTime"),
-		Feed = data.Feed,
-		ExtraEggCredits = data.ExtraEggCredits,
-		Stats = data.Stats,
-		NestCount = S.Chickens.NestEggCount(session),
 		TutorialDone = data.TutorialDone == true,
-		LayInterval = S.Chickens.LayInterval(),
-		BaseEggs = Config.Chicken.BaseEggs,
-		EggPrice = Config.Egg.Price,
 		DataMode = S.Data.Mode,
 		IsStudio = RunService:IsStudio(),
 		GamePasses = Config.GamePasses,
 		DevProducts = Config.DevProducts,
-		PlatformFee = Config.PlatformFee,
-		AutoFetch = Config.AutoFetch.Enabled,
 	}
 end
 
@@ -184,23 +170,6 @@ function PlayerService.PushState(session: any)
 		return
 	end
 	StateEvent:FireClient(session.Player, PlayerService.BuildSnapshot(session))
-end
-
--- Начисление пользователю: напрямую, если он на этом сервере, иначе через почтовый ящик.
-function PlayerService.Credit(userId: number, delta: any)
-	local session = PlayerService.GetByUserId(userId)
-	if session and session.Loaded then
-		PlayerService.ApplyDelta(session, delta)
-	else
-		task.spawn(S.Data.AddToInbox, userId, delta)
-	end
-end
-
-function PlayerService.ApplyDelta(session: any, delta: any)
-	local data = session.Data
-	data.TotalRobuxEarned += delta.Robux or 0
-	data.EggsSold += delta.Sold or 0
-	PlayerService.MarkDirty(session)
 end
 
 function PlayerService.SaveSession(session: any, release: boolean?): boolean
@@ -234,16 +203,6 @@ function PlayerService.TeleportCharacter(player: Player, cf: CFrame)
 	local character = player.Character
 	if character then
 		character:PivotTo(cf)
-	end
-end
-
-local function claimInbox(session: any)
-	local delta = S.Data.ClaimInbox(session.UserId)
-	if delta and Sessions[session.Player] == session then
-		if (delta.Sold or 0) > 0 then
-			PlayerService.Notify(session.Player, string.format("Пока вас не было, купили яиц: %d (R$ %d до комиссии Roblox).", delta.Sold or 0, delta.Robux or 0), "gold")
-		end
-		PlayerService.ApplyDelta(session, delta)
 	end
 end
 
@@ -292,16 +251,15 @@ local function onPlayerAdded(player: Player)
 	end
 	session.Plot = plot
 	plot.Model:SetAttribute("OwnerUserId", player.UserId)
-	plot.OwnerLabel.Text = player.DisplayName
 
-	S.Market.RefreshOwnership(session)
+	S.Shop.RefreshOwnership(session)
 	session.Loaded = true
 
-	S.Booths.Sanitize(session)
-	S.Chickens.Setup(session)
+	S.Animals.Setup(session)
 	S.Farm.Setup(session)
-	S.Booths.AssignVip(session)
-	S.Booths.Render(session)
+	S.Orders.Setup(session)
+	S.Stall.Setup(session)
+	S.Leaderboard.UpdateStats(session)
 
 	if player.Character then
 		teleportToPlot(session)
@@ -310,7 +268,29 @@ local function onPlayerAdded(player: Player)
 	if S.Data.Mode == "Memory" then
 		PlayerService.Notify(player, "Режим теста: DataStore недоступен, прогресс не сохранится. Включите API Services.", "warn")
 	end
-	task.spawn(claimInbox, session)
+end
+
+local function cleanupFarm(session: any)
+	S.MiniGame.Cleanup(session)
+	S.Farm.Cleanup(session)
+	S.Animals.Cleanup(session)
+	S.Production.Cleanup(session)
+	S.Orders.Cleanup(session)
+	S.Stall.Cleanup(session)
+end
+
+-- Сброс фермы (панель отладки в Studio).
+function PlayerService.ResetFarm(session: any)
+	cleanupFarm(session)
+	session.Data = S.Data.Default()
+	session.Data.TutorialDone = true
+	session.MiniGameReadyAt = nil
+	S.Animals.Setup(session)
+	S.Farm.Setup(session)
+	S.Orders.Setup(session)
+	S.Stall.Setup(session)
+	S.Leaderboard.UpdateStats(session)
+	PlayerService.MarkDirty(session)
 end
 
 local function onCharacterAdded(player: Player, character: Model)
@@ -329,14 +309,10 @@ local function onPlayerRemoving(player: Player)
 	end
 	session.Left = true
 	if session.Loaded then
-		S.Chickens.Cleanup(session)
-		S.Farm.Cleanup(session)
-		S.MiniGame.Cleanup(session)
-		S.Booths.Cleanup(session)
+		S.Animals.Flush(session)
+		cleanupFarm(session)
 		if session.Plot then
 			session.Plot.Model:SetAttribute("OwnerUserId", nil)
-			session.Plot.OwnerLabel.Text = "Свободный прилавок"
-			session.Plot.BoardBody.Text = ""
 			plotOwners[session.Plot.Index] = nil
 		end
 		PlayerService.SaveSession(session, true)
@@ -344,6 +320,47 @@ local function onPlayerRemoving(player: Player)
 	end
 	Sessions[player] = nil
 	rateBuckets[player] = nil
+end
+
+local function plotIndexOf(inst: Instance): number?
+	local node: Instance? = inst
+	while node do
+		local idx = node:GetAttribute("PlotIndex")
+		if type(idx) == "number" then
+			return idx
+		end
+		node = node.Parent
+	end
+	return nil
+end
+
+local function onPrompt(prompt: ProximityPrompt, player: Player)
+	local kind = prompt:GetAttribute("Kind")
+	if type(kind) ~= "string" then
+		return
+	end
+	local handler = promptHandlers[kind]
+	local session = Sessions[player]
+	if not handler or not session or not session.Loaded then
+		return
+	end
+	local idx = plotIndexOf(prompt)
+	local ownerPlayer = idx and plotOwners[idx]
+	local owner = ownerPlayer and Sessions[ownerPlayer]
+	if handler.OwnerOnly and owner ~= session then
+		if owner then
+			PlayerService.Notify(player, string.format("Это ферма игрока %s. Можно поставить ей ❤ у входа!", owner.Player.DisplayName), "info")
+		else
+			PlayerService.Notify(player, "Эта ферма свободна", "info")
+		end
+		return
+	end
+	local ok, err = pcall(function()
+		handler.Fn(session, prompt, owner)
+	end)
+	if not ok then
+		warn("[HenHaven] Prompt " .. kind .. " failed: " .. tostring(err))
+	end
 end
 
 local function rateLimited(player: Player): boolean
@@ -409,18 +426,7 @@ function PlayerService.Init(services: any)
 		teleportToPlot(session)
 		return true
 	end)
-	PlayerService.RegisterAction("TeleportToBooth", function(session, payload): ...any
-		if type(payload) ~= "number" then
-			return false, "Некорректный игрок"
-		end
-		local target = PlayerService.GetByUserId(payload)
-		if not target or not target.Plot then
-			return false, "Игрок уже покинул сервер"
-		end
-		local counter = target.Plot.Booth.Model:FindFirstChild("Counter") :: BasePart
-		PlayerService.TeleportCharacter(session.Player, counter.CFrame * CFrame.new(0, 2, -9) * CFrame.Angles(0, math.pi, 0))
-		return true
-	end)
+	ProximityPromptService.PromptTriggered:Connect(onPrompt)
 end
 
 function PlayerService.Start()
@@ -438,26 +444,15 @@ function PlayerService.Start()
 	end
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 
-	-- Автосейв + проверка почтового ящика.
+	-- Автосейв.
 	task.spawn(function()
 		while true do
 			task.wait(Config.Data.AutosaveInterval)
 			for _, session in PlayerService.All() do
 				task.spawn(function()
 					PlayerService.SaveSession(session, false)
-					claimInbox(session)
 				end)
 				task.wait(0.5)
-			end
-		end
-	end)
-
-	-- Табло фермы.
-	task.spawn(function()
-		while true do
-			task.wait(3)
-			for _, session in PlayerService.All() do
-				S.Booths.UpdateBoard(session)
 			end
 		end
 	end)
@@ -467,7 +462,7 @@ function PlayerService.Start()
 		for _, session in PlayerService.All() do
 			pending += 1
 			task.spawn(function()
-				S.Chickens.Cleanup(session)
+				S.Animals.Flush(session)
 				PlayerService.SaveSession(session, true)
 				pending -= 1
 			end)

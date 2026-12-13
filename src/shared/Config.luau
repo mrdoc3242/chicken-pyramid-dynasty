@@ -1,92 +1,264 @@
---!strict
--- Hen Haven (Куриный рай)
--- Главный конфиг игры. Все балансные числа и ID монетизации находятся здесь.
+--!nonstrict
+-- Hen Haven: Ферма
+-- Главный конфиг игры. Весь баланс, предметы, рецепты, уровни и ID монетизации здесь.
+-- Экономика фермы крутится вокруг игровых монет. Монеты за Robux не продаются.
 
 local Config = {}
 
 -- =====================================================================
--- 1. МОНЕТИЗАЦИЯ РАЗРАБОТЧИКА
+-- 1. МАГАЗИН ЗА ROBUX
 -- Впишите реальные ID после создания пропусков и продуктов в Creator Hub.
--- 0 = не настроено (кнопка в магазине будет неактивна).
+-- 0 = не настроено (в Studio кнопка работает как тест, в игре показывает «Скоро»).
 -- =====================================================================
 Config.GamePasses = {
-	VIP_Booth = 0, -- VIP-место на рынке: неоновый прилавок в центре площади + 2 слота витрины
-	Auto_Collect = 0, -- Автосбор яиц из гнезда
+	VIP_Farmer = 0, -- VIP-фермер: +2 грядки, +2 места в лавке, +1 место в очереди построек, VIP-табличка
+	Farm_Helper = 0, -- Помощник фермера: сам собирает продукцию, кормит и моет животных (пока вы в игре)
+	Big_Barn = 0, -- Большой амбар: +100 мест
 }
 
 Config.DevProducts = {
-	Buy_Egg = 0, -- Яйцо от фермы (первое яйцо для новичка; цену 100 R$ задайте в Creator Hub)
-	Feed_1 = 0, -- Порция корма (хватает на 1 яйцо)
-	Feed_5 = 0, -- Мешок корма: 5 порций
-	Extra_Egg = 0, -- Улучшение курицы: 6 яиц вместо 5
-	Server_Shout = 0, -- Объявление на весь сервер с телепортом к прилавку
+	Boost_30 = 0, -- Ускоритель: 30 минут всё растёт и готовится в 2 раза быстрее
+	Finish_All = 0, -- Готово сейчас: все грядки, постройки и животные (сытые и чистые) завершают работу
+	Feed_Pack = 0, -- Мешок корма: по 10 корма каждого открытого вида
+	Fertilizer_5 = 0, -- 5 удобрений
+	Golden_Hen = 0, -- Редкое животное: золотая курица
+	Rainbow_Sheep = 0, -- Редкое животное: радужная овечка
+	Decor_Gazebo = 0, -- Эксклюзивный декор: беседка
+	Decor_Fountain = 0, -- Эксклюзивный декор: фонтан
+	Decor_Balloon = 0, -- Эксклюзивный декор: воздушный шар
 }
 
--- Сколько порций корма даёт каждый продукт.
-Config.FeedPacks = {
-	Feed_1 = 1,
-	Feed_5 = 5,
-}
-
--- Отображаемые названия и описания (без обещаний дохода).
-Config.ShopText = {
-	VIP_Booth = { Title = "VIP-место на рынке", Desc = "Неоновый прилавок в центре площади и +2 слота витрины." },
-	Auto_Collect = { Title = "Автосбор", Desc = "Яйца сами попадают в рюкзак." },
-	Buy_Egg = { Title = "Яйцо от фермы", Desc = "Одно яйцо в рюкзак. Из него можно вылупить курицу." },
-	Feed_1 = { Title = "Порция корма", Desc = "1 порция: хватает на одно яйцо." },
-	Feed_5 = { Title = "Мешок корма", Desc = "5 порций корма." },
-	Extra_Egg = { Title = "Крепкая курица", Desc = "Курица снесёт 4 яйца вместо 3. Один раз на курицу." },
-	Server_Shout = { Title = "Глашатай", Desc = "Объявление на весь сервер с кнопкой телепорта к вашему прилавку." },
+-- Порядок, названия и описания в магазине (без обещаний дохода).
+Config.ShopItems = {
+	{ Key = "VIP_Farmer", Kind = "Pass", Icon = "👑", Title = "VIP-фермер", Desc = "+2 грядки, +2 места в лавке, +1 место в очереди каждой постройки и VIP-табличка над фермой." },
+	{ Key = "Farm_Helper", Kind = "Pass", Icon = "🤖", Title = "Помощник фермера", Desc = "Пока вы в игре, сам собирает продукцию, кормит животных кормом из амбара и моет их." },
+	{ Key = "Big_Barn", Kind = "Pass", Icon = "🏚", Title = "Большой амбар", Desc = "+100 мест в амбаре навсегда." },
+	{ Key = "Boost_30", Kind = "Product", Icon = "⚡", Title = "Ускоритель на 30 минут", Desc = "Грядки, постройки и животные работают в 2 раза быстрее." },
+	{ Key = "Finish_All", Kind = "Product", Icon = "⏩", Title = "Готово сейчас", Desc = "Все посадки и работы в постройках завершаются сразу. Сытые и чистые животные сразу дают продукцию." },
+	{ Key = "Feed_Pack", Kind = "Product", Icon = "🎒", Title = "Мешок корма", Desc = "По 10 корма каждого открытого вида (если хватит места в амбаре)." },
+	{ Key = "Fertilizer_5", Kind = "Product", Icon = "🌱", Title = "Удобрение ×5", Desc = "Удобренная грядка даёт в 2 раза больше урожая." },
+	{ Key = "Golden_Hen", Kind = "Product", Icon = "🐓", Title = "Золотая курица", Desc = "Редкое животное для курятника. Несёт золотые яйца для дорогих заказов." },
+	{ Key = "Rainbow_Sheep", Kind = "Product", Icon = "🌈", Title = "Радужная овечка", Desc = "Редкое животное для овчарни. Даёт радужную шерсть." },
+	{ Key = "Decor_Gazebo", Kind = "Product", Icon = "🏡", Title = "Беседка", Desc = "Эксклюзивное украшение фермы с гирляндой." },
+	{ Key = "Decor_Fountain", Kind = "Product", Icon = "⛲", Title = "Фонтан", Desc = "Эксклюзивный фонтан со струями воды." },
+	{ Key = "Decor_Balloon", Kind = "Product", Icon = "🎈", Title = "Воздушный шар", Desc = "Эксклюзивный воздушный шар парит над фермой." },
 }
 
 -- =====================================================================
 -- 2. ДАННЫЕ
 -- =====================================================================
 Config.Data = {
-	-- v2: новая концепция (курица на 5 яиц), старые сохранения v1 не подхватываются.
-	StoreName = "HenHaven_Players_v2",
-	InboxStoreName = "HenHaven_Inbox_v2",
+	-- Новая игра-ферма: сохранения версии с яйцами за Robux не подхватываются.
+	StoreName = "HenHavenFarm_Players_v1",
+	TopXpStore = "HenHavenFarm_TopXP_v1",
+	TopLikesStore = "HenHavenFarm_TopLikes_v1",
 	AutosaveInterval = 60,
-	SessionLockTimeout = 150, -- сек: чужая блокировка старше этого считается брошенной
+	SessionLockTimeout = 150,
 	LoadRetries = 6,
 	MaxProcessedReceipts = 60,
+	LeaderboardRefresh = 120,
 }
 
 -- =====================================================================
--- 3. РЕЖИМ ТЕСТА В STUDIO
+-- 3. РЕЖИМ ТЕСТА В STUDIO: всё быстрее, чтобы не ждать часами
 -- =====================================================================
 Config.Studio = {
-	-- Тестовые покупки чужих пропусков в Studio не засчитываются как продажа.
-	CountTestPurchasesAsProgress = false,
-	-- Панель отладки (видна только в Studio).
 	DebugPanel = true,
-	-- В Studio можно выставить яйцо без настоящего пропуска, чтобы проверить цикл.
-	AllowTestListings = true,
-	-- В Studio всё идёт быстрее, чтобы не ждать часами (секунды; 0 = как в игре).
-	LayInterval = 60, -- яйцо
-	StarveTime = 600, -- смерть от голода
-	RotTime = 900, -- протухание яйца
-	GrowTime = 60, -- урожай на грядке
+	TimeScale = 0.05, -- все таймеры (урожай, постройки, животные) в 20 раз быстрее
+	StarveTime = 600, -- смерть от голода через 10 минут
+	RotTime = 900, -- яйца протухают через 15 минут
 	MiniGameCooldown = 10,
+	OrderDelay = 5,
+	NpcBuyDelay = 20,
 }
 
 -- =====================================================================
--- 4. КУРИЦА И ЯЙЦА
+-- 4. ПРЕДМЕТЫ
+-- Value — базовая цена в монетах (заказы, лавка), Xp — опыт за производство.
 -- =====================================================================
-Config.Chicken = {
-	LayInterval = 2 * 60 * 60, -- 1 яйцо в 2 часа (таймер идёт, только пока курица сыта и чистая)
-	BaseEggs = 3, -- столько яиц курица сносит за жизнь
-	ExtraEggs = 1, -- +1 яйцо от улучшения «Крепкая курица»
-	StarveTime = 12 * 60 * 60, -- голодная курица умирает через 12 часов без корма
-	MaxEggsInNest = 6,
-	OfflineProgress = true, -- таймер идёт и пока игрок не в игре (не больше одного яйца)
+Config.Items = {
+	-- Урожай
+	Wheat = { Name = "Пшеница", Icon = "🌾", Value = 2, Xp = 1, Kind = "Crop" },
+	Corn = { Name = "Кукуруза", Icon = "🌽", Value = 4, Xp = 1, Kind = "Crop" },
+	Carrot = { Name = "Морковь", Icon = "🥕", Value = 7, Xp = 2, Kind = "Crop" },
+	Sugarcane = { Name = "Сахарный тростник", Icon = "🎋", Value = 10, Xp = 3, Kind = "Crop" },
+	Strawberry = { Name = "Клубника", Icon = "🍓", Value = 14, Xp = 4, Kind = "Crop" },
+	Pumpkin = { Name = "Тыква", Icon = "🎃", Value = 18, Xp = 5, Kind = "Crop" },
+	-- Корм
+	ChickenFeed = { Name = "Корм для кур", Icon = "🍚", Value = 3, Xp = 1, Kind = "Feed" },
+	CowFeed = { Name = "Корм для коров", Icon = "🥣", Value = 5, Xp = 2, Kind = "Feed" },
+	SheepFeed = { Name = "Корм для овец", Icon = "🥗", Value = 7, Xp = 2, Kind = "Feed" },
+	-- Продукция животных
+	Egg = { Name = "Яйцо", Icon = "🥚", Value = 6, Xp = 2, Kind = "Animal" },
+	Milk = { Name = "Молоко", Icon = "🥛", Value = 12, Xp = 3, Kind = "Animal" },
+	Wool = { Name = "Шерсть", Icon = "🧶", Value = 20, Xp = 4, Kind = "Animal" },
+	GoldenEgg = { Name = "Золотое яйцо", Icon = "🌟", Value = 45, Xp = 6, Kind = "Animal" },
+	RainbowWool = { Name = "Радужная шерсть", Icon = "🌈", Value = 60, Xp = 8, Kind = "Animal" },
+	-- Товары
+	Bread = { Name = "Хлеб", Icon = "🍞", Value = 12, Xp = 3, Kind = "Goods" },
+	CornBread = { Name = "Кукурузная лепёшка", Icon = "🫓", Value = 22, Xp = 4, Kind = "Goods" },
+	Cookie = { Name = "Печенье", Icon = "🍪", Value = 40, Xp = 6, Kind = "Goods" },
+	PumpkinPie = { Name = "Тыквенный пирог", Icon = "🥧", Value = 65, Xp = 9, Kind = "Goods" },
+	StrawberryCake = { Name = "Клубничный торт", Icon = "🍰", Value = 120, Xp = 14, Kind = "Goods" },
+	Cream = { Name = "Сливки", Icon = "🍦", Value = 20, Xp = 3, Kind = "Goods" },
+	Butter = { Name = "Масло", Icon = "🧈", Value = 34, Xp = 5, Kind = "Goods" },
+	Cheese = { Name = "Сыр", Icon = "🧀", Value = 52, Xp = 7, Kind = "Goods" },
+	Sugar = { Name = "Сахар", Icon = "🍬", Value = 16, Xp = 3, Kind = "Goods" },
+	Syrup = { Name = "Сироп", Icon = "🍯", Value = 30, Xp = 5, Kind = "Goods" },
+	Scarf = { Name = "Шарф", Icon = "🧣", Value = 55, Xp = 7, Kind = "Goods" },
+	Sweater = { Name = "Свитер", Icon = "🧥", Value = 90, Xp = 11, Kind = "Goods" },
+	RainbowHat = { Name = "Радужная шапка", Icon = "🎩", Value = 150, Xp = 16, Kind = "Goods" },
 }
 
+-- Порядок предметов в амбаре.
+Config.ItemOrder = {
+	"Wheat", "Corn", "Carrot", "Sugarcane", "Strawberry", "Pumpkin",
+	"ChickenFeed", "CowFeed", "SheepFeed",
+	"Egg", "Milk", "Wool", "GoldenEgg", "RainbowWool",
+	"Bread", "CornBread", "Cookie", "PumpkinPie", "StrawberryCake",
+	"Cream", "Butter", "Cheese", "Sugar", "Syrup", "Scarf", "Sweater", "RainbowHat",
+}
+
+-- =====================================================================
+-- 5. ГРЯДКИ
+-- Посадка тратит 1 единицу урожая из амбара. Если его нет — семена за монеты (SeedCost).
+-- Урожай: Yield штук (удобрение удваивает).
+-- =====================================================================
+Config.Crops = {
+	{ Id = "Wheat", Level = 1, GrowTime = 2 * 60, Yield = 2, SeedCost = 1, Color = Color3.fromRGB(236, 200, 90) },
+	{ Id = "Corn", Level = 1, GrowTime = 5 * 60, Yield = 2, SeedCost = 2, Color = Color3.fromRGB(250, 214, 60) },
+	{ Id = "Carrot", Level = 3, GrowTime = 10 * 60, Yield = 2, SeedCost = 4, Color = Color3.fromRGB(245, 130, 40) },
+	{ Id = "Sugarcane", Level = 5, GrowTime = 20 * 60, Yield = 2, SeedCost = 6, Color = Color3.fromRGB(150, 210, 90) },
+	{ Id = "Strawberry", Level = 9, GrowTime = 30 * 60, Yield = 2, SeedCost = 8, Color = Color3.fromRGB(230, 50, 70) },
+	{ Id = "Pumpkin", Level = 11, GrowTime = 45 * 60, Yield = 2, SeedCost = 10, Color = Color3.fromRGB(240, 140, 30) },
+}
+
+Config.Fields = {
+	Base = 6, -- открыто с начала
+	Max = 14, -- можно докупить до этого числа
+	VipExtra = 2, -- VIP-фермер: ещё 2 грядки сверх Max
+	-- Цена и уровень для грядки номер Base+1 .. Max.
+	Costs = {
+		{ Cost = 60, Level = 2 },
+		{ Cost = 120, Level = 3 },
+		{ Cost = 200, Level = 4 },
+		{ Cost = 300, Level = 5 },
+		{ Cost = 450, Level = 6 },
+		{ Cost = 650, Level = 8 },
+		{ Cost = 900, Level = 10 },
+		{ Cost = 1200, Level = 12 },
+	},
+}
+
+-- =====================================================================
+-- 6. ЖИВОТНЫЕ
+-- Цикл: животное сытое и чистое → через Time даёт продукцию → снова голодное и грязное.
+-- Таймер идёт, только пока животное сыто и чисто (и пока вы не в игре тоже).
+-- Без корма StarveTime животное погибает.
+-- =====================================================================
+Config.Animals = {
+	Chicken = { Name = "Курица", Icon = "🐔", Pen = "Coop", Feed = "ChickenFeed", Product = "Egg", Time = 20 * 60, Cost = 50, Level = 1 },
+	Cow = { Name = "Корова", Icon = "🐄", Pen = "CowBarn", Feed = "CowFeed", Product = "Milk", Time = 60 * 60, Cost = 300, Level = 4 },
+	Sheep = { Name = "Овечка", Icon = "🐑", Pen = "SheepPen", Feed = "SheepFeed", Product = "Wool", Time = 2 * 60 * 60, Cost = 500, Level = 7 },
+	GoldenHen = { Name = "Золотая курица", Icon = "🐓", Pen = "Coop", Feed = "ChickenFeed", Product = "GoldenEgg", Time = 45 * 60, Cost = 0, Level = 1, Rare = true },
+	RainbowSheep = { Name = "Радужная овечка", Icon = "🌈", Pen = "SheepPen", Feed = "SheepFeed", Product = "RainbowWool", Time = 2 * 60 * 60, Cost = 0, Level = 1, Rare = true },
+}
+
+Config.AnimalStarveTime = 12 * 60 * 60 -- 12 часов без корма = гибель
+
+Config.Pens = {
+	Coop = { Name = "Курятник", Icon = "🐔", Capacity = 6, Cost = 0, Level = 1, Animal = "Chicken" },
+	CowBarn = { Name = "Коровник", Icon = "🐄", Capacity = 4, Cost = 500, Level = 4, Animal = "Cow" },
+	SheepPen = { Name = "Овчарня", Icon = "🐑", Capacity = 4, Cost = 900, Level = 7, Animal = "Sheep" },
+}
+Config.PenOrder = { "Coop", "CowBarn", "SheepPen" }
+
+-- =====================================================================
+-- 7. ПОСТРОЙКИ И РЕЦЕПТЫ
+-- =====================================================================
+Config.Buildings = {
+	FeedMill = { Name = "Кормовой завод", Icon = "🏭", Cost = 0, Level = 1, Color = Color3.fromRGB(200, 140, 70) },
+	Bakery = { Name = "Пекарня", Icon = "🥖", Cost = 150, Level = 2, Color = Color3.fromRGB(230, 170, 110) },
+	Dairy = { Name = "Молочная", Icon = "🧀", Cost = 600, Level = 4, Color = Color3.fromRGB(120, 170, 230) },
+	SugarMill = { Name = "Сахарный завод", Icon = "🍬", Cost = 800, Level = 5, Color = Color3.fromRGB(240, 150, 190) },
+	Loom = { Name = "Швейная мастерская", Icon = "🧵", Cost = 1500, Level = 7, Color = Color3.fromRGB(170, 120, 220) },
+}
+Config.BuildingOrder = { "FeedMill", "Bakery", "Dairy", "SugarMill", "Loom" }
+Config.QueueSize = 3 -- работ в очереди одной постройки (VIP +1)
+Config.ReadySlots = 6 -- сколько готовых товаров может ждать в постройке
+
+-- Out — что получится, Count — сколько штук, In — что нужно.
+Config.Recipes = {
+	{ Id = "ChickenFeed", Building = "FeedMill", Level = 1, Time = 3 * 60, Count = 3, In = { Wheat = 2, Corn = 1 } },
+	{ Id = "CowFeed", Building = "FeedMill", Level = 4, Time = 6 * 60, Count = 3, In = { Corn = 2, Wheat = 1 } },
+	{ Id = "SheepFeed", Building = "FeedMill", Level = 7, Time = 10 * 60, Count = 3, In = { Carrot = 2, Corn = 1 } },
+	{ Id = "Bread", Building = "Bakery", Level = 2, Time = 5 * 60, Count = 1, In = { Wheat = 3 } },
+	{ Id = "CornBread", Building = "Bakery", Level = 3, Time = 10 * 60, Count = 1, In = { Corn = 2, Egg = 1 } },
+	{ Id = "Cookie", Building = "Bakery", Level = 6, Time = 20 * 60, Count = 1, In = { Wheat = 2, Egg = 1, Sugar = 1 } },
+	{ Id = "PumpkinPie", Building = "Bakery", Level = 11, Time = 40 * 60, Count = 1, In = { Pumpkin = 1, Wheat = 2, Egg = 1 } },
+	{ Id = "StrawberryCake", Building = "Bakery", Level = 12, Time = 60 * 60, Count = 1, In = { Strawberry = 2, Cream = 1, Wheat = 2, Egg = 1 } },
+	{ Id = "Cream", Building = "Dairy", Level = 4, Time = 10 * 60, Count = 1, In = { Milk = 1 } },
+	{ Id = "Butter", Building = "Dairy", Level = 5, Time = 20 * 60, Count = 1, In = { Milk = 2 } },
+	{ Id = "Cheese", Building = "Dairy", Level = 6, Time = 30 * 60, Count = 1, In = { Milk = 3 } },
+	{ Id = "Sugar", Building = "SugarMill", Level = 5, Time = 10 * 60, Count = 1, In = { Sugarcane = 1 } },
+	{ Id = "Syrup", Building = "SugarMill", Level = 8, Time = 20 * 60, Count = 1, In = { Sugarcane = 2 } },
+	{ Id = "Scarf", Building = "Loom", Level = 7, Time = 30 * 60, Count = 1, In = { Wool = 2 } },
+	{ Id = "Sweater", Building = "Loom", Level = 10, Time = 60 * 60, Count = 1, In = { Wool = 3, Strawberry = 1 } },
+	{ Id = "RainbowHat", Building = "Loom", Level = 7, Time = 60 * 60, Count = 1, In = { RainbowWool = 1, Wool = 1 } },
+}
+
+-- =====================================================================
+-- 8. АМБАР, УРОВНИ, ЗАКАЗЫ
+-- =====================================================================
+Config.Barn = {
+	Base = 50,
+	Step = 25, -- каждое улучшение
+	MaxUpgrades = 10,
+	UpgradeCost = function(n: number): number -- n = номер улучшения (1..)
+		return 150 + (n - 1) * 150
+	end,
+	BigBarnBonus = 100,
+}
+
+Config.Levels = {
+	Max = 30,
+	-- Сколько опыта нужно, чтобы перейти с уровня n на n+1.
+	XpToNext = function(n: number): number
+		return math.floor(25 * n ^ 1.45)
+	end,
+	CoinsPerLevel = 50, -- подарок за новый уровень
+}
+
+Config.Orders = {
+	-- Сколько мест на доске заказов в зависимости от уровня.
+	Slots = { { Level = 1, Count = 3 }, { Level = 3, Count = 4 }, { Level = 5, Count = 5 }, { Level = 8, Count = 6 } },
+	CoinMultiplier = 1.6, -- награда = ценность товаров × множитель
+	XpMultiplier = 0.5,
+	NextDelay = 30, -- новый заказ после выполнения, сек
+	DiscardDelay = 90, -- новый заказ после отказа, сек
+	Customers = { "Бабушка Нина", "Дядя Фёдор", "Почтальон Пётр", "Тётя Маша", "Кузнец Иван", "Пекарь Алёна", "Учитель Борис", "Повар Лиза", "Рыбак Степан", "Мэр Василий" },
+}
+
+-- =====================================================================
+-- 9. ЛАВКА: торговля между игроками за монеты
+-- =====================================================================
+Config.Stall = {
+	Slots = 4,
+	VipExtra = 2,
+	MaxQty = 10,
+	MaxPriceMultiplier = 3, -- цена не выше ценности × 3
+	NpcBuyDelay = 4 * 60, -- если никто не купил, через столько сек товар может забрать покупатель-сосед
+	NpcMaxMultiplier = 1.5, -- соседи покупают только если цена не выше ценности × 1.5
+	NpcNames = { "Соседка Марта", "Фермер Гоша", "Тётушка Роза", "Повар Лиза", "Дед Михей" },
+}
+
+-- =====================================================================
+-- 10. ЯЙЦА: протухание и рисунки
+-- =====================================================================
 Config.Egg = {
-	Price = 100, -- фиксированная цена яйца на рынке, R$ (цена пропуска продавца должна быть ровно такой)
-	RotTime = 3 * 24 * 60 * 60, -- яйцо протухает через 3 дня и превращается в удобрение
+	RotTime = 3 * 24 * 60 * 60, -- обычные яйца в амбаре портятся через 3 дня → удобрение
 	FertilizerPerEgg = 1,
-	-- Рисунок на яйце: сетка пикселей и палитра (индекс 0 = пусто).
+	MaxPainted = 8, -- расписных яиц в галерее
 	DrawWidth = 10,
 	DrawHeight = 12,
 	Palette = {
@@ -102,59 +274,67 @@ Config.Egg = {
 }
 
 -- =====================================================================
--- 5. ФЕРМА ЗА МОНЕТЫ (внутриигровая валюта, за Robux не продаётся)
+-- 11. СТАРТ И УКРАШЕНИЯ
 -- =====================================================================
-Config.Farm = {
-	StartCoins = 100,
-	BaseNests = 1,
-	BaseBeds = 1,
-	GrowTime = 20 * 60, -- урожай зреет 20 минут
-	FertilizerPerPlant = 1,
-	HarvestCoins = 40,
+Config.Start = {
+	Coins = 150,
+	Items = { Wheat = 6, Corn = 4, ChickenFeed = 3 },
+	Chickens = 2,
+	Fertilizer = 1,
 }
 
--- Улучшения фермы. Kind: Nest (+1 гнездо = +1 курица), Bed (+1 грядка), Decor (украшение).
-Config.Upgrades = {
-	{ Id = "Nest2", Kind = "Nest", Title = "Курятник побольше", Desc = "Второе гнездо: две курицы одновременно.", Cost = 400 },
-	{ Id = "Nest3", Kind = "Nest", Title = "Большой курятник", Desc = "Третье гнездо: три курицы одновременно.", Cost = 1200, Requires = "Nest2" },
-	{ Id = "Bed2", Kind = "Bed", Title = "Вторая грядка", Desc = "Ещё одна грядка для удобрения.", Cost = 250 },
-	{ Id = "Bed3", Kind = "Bed", Title = "Третья грядка", Desc = "Ещё одна грядка для удобрения.", Cost = 700, Requires = "Bed2" },
-	{ Id = "Flowerbed", Kind = "Decor", Title = "Клумба", Desc = "Яркая клумба у входа на ферму.", Cost = 100 },
-	{ Id = "Scarecrow", Kind = "Decor", Title = "Пугало", Desc = "Охраняет грядки от ворон.", Cost = 200 },
-	{ Id = "Lanterns", Kind = "Decor", Title = "Фонари", Desc = "Тёплый свет вдоль дорожки.", Cost = 300 },
-	{ Id = "Windmill", Kind = "Decor", Title = "Мельница", Desc = "Ветряная мельница с крутящимися лопастями.", Cost = 800 },
-	{ Id = "Pond", Kind = "Decor", Title = "Пруд с утками", Desc = "Маленький пруд на краю фермы.", Cost = 1500 },
+-- Украшения за монеты (Robux = только эксклюзивные из магазина). Likes — сколько «уюта» добавляет.
+Config.Decor = {
+	{ Id = "Flowerbed", Title = "Клумба", Icon = "🌷", Cost = 80, Level = 1 },
+	{ Id = "Scarecrow", Title = "Пугало", Icon = "🎃", Cost = 150, Level = 2 },
+	{ Id = "Lanterns", Title = "Фонари", Icon = "🏮", Cost = 250, Level = 3 },
+	{ Id = "Bench", Title = "Скамейка", Icon = "🪑", Cost = 200, Level = 4 },
+	{ Id = "AppleTree", Title = "Яблоня", Icon = "🍎", Cost = 400, Level = 5 },
+	{ Id = "Windmill", Title = "Мельница", Icon = "🌀", Cost = 900, Level = 6 },
+	{ Id = "Pond", Title = "Пруд с утками", Icon = "🦆", Cost = 1500, Level = 8 },
+	{ Id = "Gazebo", Title = "Беседка", Icon = "🏡", Robux = "Decor_Gazebo" },
+	{ Id = "Fountain", Title = "Фонтан", Icon = "⛲", Robux = "Decor_Fountain" },
+	{ Id = "Balloon", Title = "Воздушный шар", Icon = "🎈", Robux = "Decor_Balloon" },
 }
 
 -- =====================================================================
--- 6. ЕЖЕДНЕВНЫЕ НАГРАДЫ И ЗАДАНИЯ
+-- 12. ЕЖЕДНЕВНЫЕ НАГРАДЫ, ЗАДАНИЯ, СОСЕДИ
 -- =====================================================================
 Config.Daily = {
-	-- Награда за день серии (после 7-го дня серия идёт по кругу).
 	Rewards = {
 		{ Coins = 50 },
-		{ Coins = 75 },
+		{ Coins = 75, Items = { ChickenFeed = 3 } },
 		{ Coins = 100 },
-		{ Coins = 125 },
-		{ Coins = 150, Fertilizer = 1 },
+		{ Coins = 125, Fertilizer = 1 },
+		{ Coins = 150, Items = { Wheat = 5, Corn = 5 } },
 		{ Coins = 200 },
-		{ Coins = 300, Feed = 1 },
+		{ Coins = 300, Fertilizer = 2 },
 	},
 	QuestsPerDay = 3,
 }
 
 Config.Quests = {
-	{ Id = "Feed", Title = "Покормите курицу", Goal = 2, Coins = 60 },
-	{ Id = "Wash", Title = "Помойте курицу", Goal = 2, Coins = 40 },
-	{ Id = "Collect", Title = "Соберите яйцо из гнезда", Goal = 1, Coins = 50 },
+	{ Id = "Harvest", Title = "Соберите урожай", Goal = 8, Coins = 50 },
+	{ Id = "Plant", Title = "Посадите грядки", Goal = 6, Coins = 30 },
+	{ Id = "Feed", Title = "Покормите животных", Goal = 4, Coins = 50 },
+	{ Id = "Wash", Title = "Помойте животных", Goal = 4, Coins = 40 },
+	{ Id = "Collect", Title = "Соберите продукцию животных", Goal = 4, Coins = 50 },
+	{ Id = "Produce", Title = "Сделайте товары в постройках", Goal = 3, Coins = 60 },
+	{ Id = "Order", Title = "Выполните заказы", Goal = 2, Coins = 80 },
 	{ Id = "Catch", Title = "Поймайте сбежавших цыплят", Goal = 10, Coins = 60 },
-	{ Id = "Harvest", Title = "Соберите урожай с грядки", Goal = 1, Coins = 50 },
-	{ Id = "Draw", Title = "Нарисуйте рисунок на яйце", Goal = 1, Coins = 40 },
-	{ Id = "Plant", Title = "Посадите что-нибудь на грядке", Goal = 1, Coins = 30 },
+	{ Id = "Draw", Title = "Распишите яйцо", Goal = 1, Coins = 40 },
+	{ Id = "Like", Title = "Поставьте лайк ферме соседа", Goal = 1, Coins = 30 },
+	{ Id = "Sell", Title = "Продайте товар в лавке", Goal = 1, Coins = 50 },
+}
+
+Config.Likes = {
+	PerDay = 10, -- сколько лайков игрок может поставить за день
+	CoinsForLiker = 5,
+	XpForOwner = 3,
 }
 
 -- =====================================================================
--- 7. МИНИ-ИГРА «СБЕЖАВШИЕ ЦЫПЛЯТА»
+-- 13. МИНИ-ИГРА «СБЕЖАВШИЕ ЦЫПЛЯТА»
 -- =====================================================================
 Config.MiniGame = {
 	Chicks = 8,
@@ -165,30 +345,9 @@ Config.MiniGame = {
 	Speed = 7,
 }
 
-Config.Inventory = {
-	MaxEggs = 40,
-}
-
-Config.Booth = {
-	BaseSlots = 3,
-	VipExtraSlots = 2,
-	PurchasePromptTimeout = 120,
-}
-
-Config.PlatformFee = 0.30 -- комиссия Roblox, показывается в UI честно
-
--- =====================================================================
--- 8. АВТОПОДТЯГИВАНИЕ ПРОПУСКОВ (опционально)
--- Требует Allow HTTP Requests. Ручной ввод ID работает всегда.
--- Каждый найденный ID всё равно проверяется через MarketplaceService.
--- =====================================================================
-Config.AutoFetch = {
-	Enabled = true, -- без Allow HTTP Requests просто покажет ручной ввод ссылки
-	GamePassUrl = "https://apis.roproxy.com/game-passes/v1/users/%d/game-passes?count=100",
-	UserGamesUrl = "https://games.roproxy.com/v2/users/%d/games?accessFilter=2&limit=50",
-	UniversePassesUrl = "https://games.roproxy.com/v1/games/%d/game-passes?limit=100&sortOrder=Asc",
-	TShirtUrl = "https://catalog.roproxy.com/v1/search/items/details?Category=3&CreatorType=1&CreatorTargetId=%d&Limit=30",
-	MaxResults = 20,
+Config.Boost = {
+	Duration = 30 * 60,
+	Multiplier = 2,
 }
 
 -- =====================================================================
@@ -244,10 +403,10 @@ Config.Music = {
 
 Config.Map = {
 	PlotCount = 6,
-	PlotSize = 100,
-	PlotRadius = 165,
+	PlotSize = 110,
+	PlotRadius = 175,
 	SquareSize = 130,
-	ExistingMapName = "HenHavenMap",
+	ExistingMapName = "HenHavenFarmMap",
 }
 
 return Config
