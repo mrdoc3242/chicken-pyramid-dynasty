@@ -76,9 +76,9 @@ local function myPlot(): Model?
 	return nil
 end
 
-local function plotChild(name: string): Instance?
+local function plotFind(name: string): Instance?
 	local plot = myPlot()
-	return plot and plot:FindFirstChild(name)
+	return plot and plot:FindFirstChild(name, true)
 end
 
 local function tagged(name: string): GuiObject?
@@ -105,84 +105,130 @@ end
 -- Шаги
 -- ---------------------------------------------------------------------
 
+local function anyField(state: any, fieldState: string): boolean
+	for _, f in state.Fields do
+		if f.State == fieldState then
+			return true
+		end
+	end
+	return false
+end
+
 local STEPS: { Step } = {
 	{
-		Icon = "🐔",
+		Icon = "🌻",
 		Title = "Добро пожаловать в Hen Haven!",
-		Text = string.format("Здесь вы выращиваете кур. Курица вылупляется из яйца, сносит до <b>%d яиц</b> (по одному раз в 2 часа) и уходит на покой. Все её яйца — ваши: вылупите новую курицу, продайте яйцо на рынке или нарисуйте на нём свой рисунок.\n\nПокажем всё за минуту.", Config.Chicken.BaseEggs),
+		Text = "Это ваша ферма. Выращивайте урожай, ухаживайте за животными, стройте мастерские и выполняйте заказы жителей. Растите уровень и сделайте ферму самой уютной на сервере!\n\nПокажем всё за минуту.",
 		Manual = true,
-		NextText = "Поехали! ▸",
+		NextText = "Поехали! ›",
 	},
 	{
-		Icon = "✨",
-		Title = "Откройте Магазин",
-		Text = "Сначала нужно яйцо. Его можно купить у других игроков на рынке (площадь в центре) или в Магазине. Нажмите кнопку <b>«Магазин»</b>.",
-		Gui = function()
-			return Hud.Get("Shop")
+		Icon = "🌾",
+		Title = "Соберите урожай",
+		Text = "Пшеница на грядках уже созрела. Подойдите к подсвеченной грядке и нажмите <b>E</b> (или коснитесь кнопки). Урожай попадёт в амбар.",
+		World = function()
+			return plotFind("Field_1")
 		end,
-		Done = function()
-			return Windows.IsOpen("Shop")
-		end,
-	},
-	{
-		Icon = "🛒",
-		Title = "Что есть в Магазине",
-		Text = "• <b>Яйцо</b> — из него вылупится курица;\n• <b>Корм</b> — без него курица не несётся (1 порция = 1 яйцо);\n• <b>Крепкая курица</b> — 4 яйца вместо 3;\n• <b>VIP-место на рынке</b> — прилавок в центре площади.",
-		Manual = true,
-		NextText = "Понятно ▸",
-		Gui = function()
-			return tagged("Tut_ShopEgg")
-		end,
-	},
-	{
-		Icon = "🐣",
-		Title = "Вылупите курицу",
-		Text = "Купленное яйцо попадает в рюкзак (<b>«Яйца»</b>). Нажмите под ним <b>«Вылупить»</b> — курица поселится в гнезде на вашем участке.",
-		Manual = true,
-		NextText = "Дальше ▸",
-		Gui = function()
-			return Hud.Get("Inventory")
+		Done = function(state)
+			return (state.Stats.Harvests or 0) > 0 or not anyField(state, "Ripe")
 		end,
 		OnEnter = function()
 			Windows.CloseAll()
 		end,
 	},
 	{
-		Icon = "🌾",
-		Title = "Кормите и мойте",
-		Text = "Яйцо зреет, только пока курица <b>сыта</b> и <b>чистая</b>. Кормушка и мойка стоят у гнезда (подойдите и нажмите E) или нажмите кнопки в окне <b>«Курица»</b>. Корм покупается в Магазине, мытьё бесплатно. После каждого яйца — снова покормить и помыть. <font color=\"#FF7A50\">Без корма 12 часов курица погибает!</font>",
-		Manual = true,
-		NextText = "Дальше ▸",
+		Icon = "🌱",
+		Title = "Посадите новую культуру",
+		Text = "Нажмите <b>E</b> у пустой грядки и выберите культуру. Посадка тратит 1 единицу урожая из амбара — так пшеница даёт ещё больше пшеницы. Удобрение 🌱 удваивает урожай.",
 		World = function()
-			return plotChild("Feeder")
+			return plotFind("Field_1")
+		end,
+		Done = function(state)
+			return anyField(state, "Growing")
 		end,
 	},
 	{
-		Icon = "🌻",
-		Title = "Ферма и награды",
-		Text = "Яйца портятся через <b>3 дня</b> и превращаются в <b>удобрение</b> для грядок. Урожай, задания и мини-игра приносят <b>монеты</b> — на них в окне <b>«Ферма»</b> покупаются новые гнёзда, грядки и украшения. Загляните в <b>«Награды»</b> за ежедневным подарком.",
+		Icon = "🐔",
+		Title = "Курятник",
+		Text = "Ваши курицы несут яйца, только пока они <b>сыты</b> и <b>чисты</b>. Подойдите к курятнику: <b>E</b> — покормить, помыть и собрать яйца, <b>F</b> — окно загона. <font color=\"#FF7A50\">Без корма 12 часов животное погибает!</font>",
 		Manual = true,
-		NextText = "Дальше ▸",
+		NextText = "Дальше ›",
+		World = function()
+			return plotFind("Pen_Coop")
+		end,
+	},
+	{
+		Icon = "🏭",
+		Title = "Сделайте корм",
+		Text = "Корм для кур делают на <b>кормовом заводе</b> из пшеницы и кукурузы. Подойдите к нему, нажмите <b>E</b> и выберите «Корм для кур». Готовый товар заберите с полки.",
+		World = function()
+			return plotFind("Building_FeedMill")
+		end,
+		Done = function(state)
+			local mill = state.Buildings.FeedMill
+			return (state.Stats.Produced or 0) > 0 or (mill ~= nil and (#mill.Queue > 0 or #mill.Ready > 0))
+		end,
+	},
+	{
+		Icon = "📋",
+		Title = "Доска заказов",
+		Text = "Жители заказывают товары с вашей фермы и платят монетами и опытом. Нажмите кнопку <b>«Заказы»</b>.",
+		Gui = function()
+			return Hud.Get("Orders")
+		end,
+		Done = function()
+			return Windows.IsOpen("Orders")
+		end,
+	},
+	{
+		Icon = "🚚",
+		Title = "Как выполнить заказ",
+		Text = "Зелёные цифры — товар уже есть в амбаре, красные — ещё нужно вырастить или сделать. Когда всего хватает, нажмите <b>«Отправить»</b>. Неподходящий заказ можно отклонить 🗑.",
+		Manual = true,
+		NextText = "Понятно ›",
+		Gui = function()
+			return tagged("Tut_Order")
+		end,
+	},
+	{
+		Icon = "🏚",
+		Title = "Амбар и лавка",
+		Text = "В <b>амбаре</b> хранится всё собранное, его можно расширять. Лишнее продавайте в <b>лавке</b> другим игрокам за монеты. Яйца портятся через 3 дня и становятся удобрением, а на яйце можно нарисовать картинку для галереи фермы 🎨.",
+		Manual = true,
+		NextText = "Дальше ›",
+		Gui = function()
+			return Hud.Get("Barn")
+		end,
+		OnEnter = function()
+			Windows.CloseAll()
+		end,
+	},
+	{
+		Icon = "🔨",
+		Title = "Развивайте ферму",
+		Text = "В окне <b>«Ферма»</b> покупаются новые грядки, загоны (коровы, овечки), мастерские (пекарня, молочный цех…) и украшения. Новые уровни открывают новые культуры и постройки. Там же мини-игра «Сбежавшие цыплята».",
+		Manual = true,
+		NextText = "Дальше ›",
 		Gui = function()
 			return Hud.Get("Farm")
 		end,
 	},
 	{
-		Icon = "🏪",
-		Title = "Продавайте яйца",
-		Text = string.format("Лишние яйца можно выставить на свой прилавок. Цена фиксированная — <b>%d R$</b>: покупатель платит через ваш пропуск (Game Pass) с такой ценой. Окно «Выставить яйцо» подскажет, как его создать. Продажи не гарантированы, Roblox берёт 30%%.", Config.Egg.Price),
+		Icon = "🏆",
+		Title = "Соседи и рейтинг",
+		Text = "Ходите в гости к соседям, ставьте лайки уютным фермам и попадите в таблицу лучших фермеров на площади. Каждый день — подарок и задания в <b>«Награды»</b>.",
 		Manual = true,
-		NextText = "Дальше ▸",
+		NextText = "Дальше ›",
 		Gui = function()
-			return Hud.Get("Booth")
+			return Hud.Get("Social")
 		end,
 	},
 	{
-		Icon = "⏳",
+		Icon = "⭐",
 		Title = "Верхняя панель",
-		Text = "Здесь ваши <b>куры</b>, <b>таймер</b> следующего яйца (или сколько осталось до голода), запас <b>корма</b>, продажи и <b>монеты</b>. Наведите курсор или коснитесь плашки, чтобы увидеть подсказку.",
+		Text = "Здесь ваш <b>уровень</b>, <b>монеты</b>, заполненность <b>амбара</b> и состояние <b>животных</b>. Наведите курсор или коснитесь плашки, чтобы увидеть подсказку.",
 		Manual = true,
-		NextText = "Дальше ▸",
+		NextText = "Дальше ›",
 		Gui = function()
 			return Hud.Get("TopBar")
 		end,
@@ -190,9 +236,9 @@ local STEPS: { Step } = {
 	{
 		Icon = "🧭",
 		Title = "Что дальше?",
-		Text = "Эта карточка всегда подсказывает следующий шаг. Нажмите на неё — и игра сама откроет нужное окно или отправит вас домой.",
+		Text = "Эта карточка всегда подсказывает следующий шаг. Нажмите на неё — и игра сама откроет нужное окно.",
 		Manual = true,
-		NextText = "Дальше ▸",
+		NextText = "Дальше ›",
 		Gui = function()
 			return Hud.Get("Goal")
 		end,
@@ -455,7 +501,7 @@ local function showStep(index: number)
 	;(iconBadge:FindFirstChild("Glyph") :: TextLabel).Text = step.Icon
 	TweenService:Create(progressFill, TweenInfo.new(0.3), { Size = UDim2.fromScale(index / #STEPS, 1) }):Play()
 	nextButton.Visible = step.Manual == true
-	nextButton.Text = step.NextText or "Дальше ▸"
+	nextButton.Text = step.NextText or "Дальше ›"
 	waitLabel.Visible = step.Manual ~= true
 	skipStepButton.Visible = step.Manual ~= true
 	skipAllButton.Text = index == #STEPS and "" or "Пропустить обучение"
@@ -702,7 +748,7 @@ local function build()
 		end,
 	})
 	nextButton = Theme.Button({
-		Text = "Дальше ▸",
+		Text = "Дальше ›",
 		Color = C.Green,
 		Size = UDim2.fromOffset(190, 42),
 		AnchorPoint = Vector2.new(1, 0.5),

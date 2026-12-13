@@ -1,6 +1,5 @@
 --!strict
--- Сохранение прогресса: DataStore с блокировкой сессии, автосейв, BindToClose,
--- «почтовый ящик» для начислений игрокам, которых нет на этом сервере,
+-- Сохранение прогресса фермы: DataStore с блокировкой сессии, автосейв, BindToClose
 -- и безопасный fallback в память для локального теста без API Services.
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -15,9 +14,7 @@ local DataService = {}
 DataService.Mode = "DataStore" -- или "Memory"
 
 local store: DataStore? = nil
-local inboxStore: DataStore? = nil
 local memoryProfiles: { [number]: any } = {}
-local memoryInbox: { [number]: any } = {}
 
 local function deepCopy(value: any): any
 	if type(value) ~= "table" then
@@ -31,58 +28,73 @@ local function deepCopy(value: any): any
 end
 DataService.DeepCopy = deepCopy
 
-local function randomChickenName(): string
-	local names = GameData.ChickenNames
+local function randomName(kind: string): string
+	local names = GameData.AnimalNames[kind] or GameData.AnimalNames.Chicken
 	return names[math.random(1, #names)]
 end
-DataService.RandomChickenName = randomChickenName
+DataService.RandomName = randomName
 
--- Новая курица (вылупляется из яйца). Корм и чистота — на каждое яйцо отдельно.
-function DataService.NewChicken(extraEggs: number?): any
+-- Новое животное. Сытое и чистое = сразу начинает работать.
+function DataService.NewAnimal(kind: string, fedAndClean: boolean?): any
 	local now = os.time()
 	return {
-		Name = randomChickenName(),
-		EggsLaid = 0,
-		MaxEggs = Config.Chicken.BaseEggs + (extraEggs or 0),
-		Upgraded = (extraEggs or 0) > 0,
-		Progress = 0, -- секунды к следующему яйцу
-		Fed = false,
-		Clean = false,
-		HungrySince = now, -- с этого момента курица голодная (12 ч без корма = смерть)
-		HatchedAt = now,
+		Type = kind,
+		Name = randomName(kind),
+		Progress = 0,
+		Fed = fedAndClean == true,
+		Clean = fedAndClean == true,
+		Ready = false,
+		HungrySince = now,
 		LastTick = now,
 	}
 end
 
 function DataService.Default(): any
+	local animals = {}
+	for i = 1, Config.Start.Chickens do
+		animals[i] = DataService.NewAnimal("Chicken", true)
+	end
+	local fields = {}
+	for i = 1, Config.Fields.Base do
+		fields[tostring(i)] = {}
+	end
+	-- две грядки пшеницы уже растут, чтобы новичку было что собрать
+	fields["1"] = { Crop = "Wheat", PlantedAt = os.time() - 10000, Duration = 1, Fertilized = false }
+	fields["2"] = { Crop = "Wheat", PlantedAt = os.time() - 10000, Duration = 1, Fertilized = false }
 	return {
-		Version = 3,
-		TotalRobuxEarned = 0,
-		EggsSold = 0,
-		EggsLaid = 0,
-		NextEggSerial = 1,
-		Inventory = {},
-		Listings = {},
-		Chickens = {}, -- [слот гнезда "1".."3"] = курица; у новичка пусто
-		Feed = 0, -- порции корма на складе
-		ExtraEggCredits = 0, -- «Крепкая курица», купленная без подходящей курицы
-		Coins = Config.Farm.StartCoins,
-		Fertilizer = 0,
-		Upgrades = {}, -- [Id] = true
-		Garden = {}, -- [номер грядки] = { PlantedAt = os.time() }
+		Version = 1,
+		Coins = Config.Start.Coins,
+		Xp = 0, -- опыт внутри текущего уровня
+		TotalXp = 0,
+		Level = 1,
+		Items = table.clone(Config.Start.Items),
+		EggBatches = {}, -- { {Count, LaidAt} } — для протухания обычных яиц
+		Fertilizer = Config.Start.Fertilizer,
+		BarnUpgrades = 0,
+		Fields = fields, -- ["1".."16"] = {} пусто | { Crop, PlantedAt, Duration, Fertilized }
+		Pens = { Coop = { Animals = animals } }, -- построенные загоны
+		Buildings = { FeedMill = { Queue = {}, Ready = {} } }, -- построенные постройки
+		Decor = {}, -- [Id] = true
+		Orders = {},
+		Stall = {}, -- выставленные товары
+		Painted = {}, -- расписные яйца { Id, Drawing, At }
+		NextId = 1,
+		PendingAnimals = {}, -- редкие животные, которым не хватило места
+		BoostUntil = 0,
+		Likes = 0,
+		LikesGiven = { Day = 0, Count = 0, Farms = {} },
 		Daily = { LastDay = 0, Streak = 0 },
 		Quests = { Day = 0, List = {} },
 		TutorialDone = false,
 		ProcessedReceipts = {},
 		Stats = {
-			ChickensHatched = 0,
-			ChickensRetired = 0,
-			ChickensStarved = 0,
-			EggsBought = 0,
-			EggsRotted = 0,
-			FeedBought = 0,
-			ChicksCaught = 0,
 			Harvests = 0,
+			Orders = 0,
+			Produced = 0,
+			AnimalsStarved = 0,
+			EggsRotted = 0,
+			ChicksCaught = 0,
+			Sold = 0,
 		},
 	}
 end
@@ -98,26 +110,16 @@ local function reconcile(data: any, template: any)
 	end
 end
 
--- Перенос сохранений первой версии новой концепции (одна курица в поле Chicken).
 local function migrate(data: any)
-	if data.Chicken then
-		data.Chickens = data.Chickens or {}
-		if not data.Chickens["1"] then
-			data.Chickens["1"] = data.Chicken
-		end
-		data.Chicken = nil
-	end
-	for _, c in data.Chickens do
-		if c.HungrySince == nil then
-			c.HungrySince = os.time()
-		end
+	data.Items = data.Items or {}
+	for _, pen in data.Pens do
+		pen.Animals = pen.Animals or {}
 	end
 end
 
 function DataService.Init(_services: any)
 	local ok, err = pcall(function()
 		store = DataStoreService:GetDataStore(Config.Data.StoreName)
-		inboxStore = DataStoreService:GetDataStore(Config.Data.InboxStoreName)
 		if RunService:IsStudio() then
 			-- В Studio без включённого «Enable Studio Access to API Services» это бросит ошибку.
 			(store :: DataStore):GetAsync("__probe")
@@ -126,7 +128,6 @@ function DataService.Init(_services: any)
 	if not ok then
 		DataService.Mode = "Memory"
 		store = nil
-		inboxStore = nil
 		warn("[HenHaven] DataStore недоступен, включён режим памяти (прогресс не сохранится): " .. tostring(err))
 	else
 		DataService.Mode = "DataStore"
@@ -235,77 +236,10 @@ function DataService.Save(userId: number, data: any, release: boolean?): boolean
 	return true
 end
 
-export type InboxDelta = {
-	Robux: number?,
-	Sold: number?,
-}
-
-local INBOX_KEYS = { "Robux", "Sold" }
-
--- Начисление игроку, которого нет на этом сервере (продажа после выхода).
-function DataService.AddToInbox(userId: number, delta: InboxDelta): boolean
-	if DataService.Mode == "Memory" or not inboxStore then
-		local box = memoryInbox[userId] or {}
-		for _, k in INBOX_KEYS do
-			box[k] = (box[k] or 0) + ((delta :: any)[k] or 0)
-		end
-		memoryInbox[userId] = box
-		return true
-	end
-	waitForBudget(Enum.DataStoreRequestType.UpdateAsync)
-	local ok, err = pcall(function()
-		(inboxStore :: DataStore):UpdateAsync("u_" .. userId, function(old: any)
-			old = old or {}
-			for _, k in INBOX_KEYS do
-				old[k] = (old[k] or 0) + ((delta :: any)[k] or 0)
-			end
-			return old
-		end)
-	end)
-	if not ok then
-		warn("[HenHaven] Inbox write failed: " .. tostring(err))
-	end
-	return ok
-end
-
--- Забирает накопленные начисления (атомарно обнуляет ящик).
-function DataService.ClaimInbox(userId: number): InboxDelta?
-	if DataService.Mode == "Memory" or not inboxStore then
-		local box = memoryInbox[userId]
-		memoryInbox[userId] = nil
-		return box
-	end
-	local claimed: any = nil
-	waitForBudget(Enum.DataStoreRequestType.UpdateAsync)
-	local ok, err = pcall(function()
-		(inboxStore :: DataStore):UpdateAsync("u_" .. userId, function(old: any)
-			if not old then
-				return nil
-			end
-			local hasAny = false
-			for _, k in INBOX_KEYS do
-				if (old[k] or 0) ~= 0 then
-					hasAny = true
-				end
-			end
-			if not hasAny then
-				return nil
-			end
-			claimed = old
-			return {}
-		end)
-	end)
-	if not ok then
-		warn("[HenHaven] Inbox claim failed: " .. tostring(err))
-		return nil
-	end
-	return claimed
-end
-
-function DataService.NewEggId(data: any, userId: number): string
-	local serial = data.NextEggSerial or 1
-	data.NextEggSerial = serial + 1
-	return string.format("%d-%d-%s", userId, serial, string.sub(HttpService:GenerateGUID(false), 1, 6))
+function DataService.NewId(data: any): string
+	local n = data.NextId or 1
+	data.NextId = n + 1
+	return tostring(n) .. "-" .. string.sub(HttpService:GenerateGUID(false), 1, 4)
 end
 
 return DataService

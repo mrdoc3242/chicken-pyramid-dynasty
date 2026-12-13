@@ -150,6 +150,15 @@ function MiniGameService.Init(services: any)
 	S.Players.RegisterAction("StartMiniGame", function(session): ...any
 		return MiniGameService.Start(session)
 	end)
+	S.Players.RegisterPrompt("MiniGame", true, function(session)
+		local ok, msg = MiniGameService.Start(session)
+		if msg then
+			S.Players.Notify(session.Player, msg, if ok then "gold" else "warn")
+		end
+	end)
+	S.Players.RegisterPrompt("CatchChick", false, function(session, prompt)
+		MiniGameService.Catch(session, prompt)
+	end)
 end
 
 return MiniGameService

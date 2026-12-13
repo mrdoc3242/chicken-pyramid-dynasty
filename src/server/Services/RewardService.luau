@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local GameData = require(ReplicatedStorage.Shared.GameData)
 
 local RewardService = {}
 local S: any = nil
@@ -72,12 +73,10 @@ function RewardService.ClaimDaily(session: any): (boolean, string?)
 	if reward.Fertilizer then
 		session.Data.Fertilizer += reward.Fertilizer
 		table.insert(parts, string.format("+%d удобрение", reward.Fertilizer))
-		S.Farm.Refresh(session)
 	end
-	if reward.Feed then
-		session.Data.Feed += reward.Feed
-		table.insert(parts, string.format("+%d корм", reward.Feed))
-		S.Chickens.RefreshVisuals(session)
+	if reward.Items then
+		S.Farm.AddItems(session, reward.Items, true)
+		table.insert(parts, GameData.FormatItems(reward.Items))
 	end
 	S.Players.MarkDirty(session)
 	S.Players.SaveSoon(session)

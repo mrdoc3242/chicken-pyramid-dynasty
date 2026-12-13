@@ -1,69 +1,472 @@
 --!strict
--- Развитие фермы за монеты (внутриигровая валюта): курятник побольше (ещё гнёзда),
--- грядки, на которых удобрение из протухших яиц превращается в урожай и монеты,
--- и украшения участка.
+-- Ядро фермы: монеты, опыт и уровни, амбар (предметы и протухание яиц), грядки,
+-- покупка грядок, загонов, построек, улучшение амбара, украшения и ускоритель.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameData = require(ReplicatedStorage.Shared.GameData)
-local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local Decor = require(script.Parent.Decor)
 
 local FarmService = {}
 local S: any = nil
 
-local MAX_BEDS = 3
-
-local function upgradeDef(id: string): any
-	for _, def in Config.Upgrades do
-		if def.Id == id then
-			return def
-		end
-	end
-	return nil
-end
-FarmService.UpgradeDef = upgradeDef
-
-function FarmService.BedCount(session: any): number
-	local n = Config.Farm.BaseBeds
-	for _, def in Config.Upgrades do
-		if def.Kind == "Bed" and session.Data.Upgrades[def.Id] then
-			n += 1
-		end
-	end
-	return math.min(n, MAX_BEDS)
-end
-
+-- ---------------------------------------------------------------------
+-- Монеты, опыт, ускоритель
+-- ---------------------------------------------------------------------
 function FarmService.AddCoins(session: any, amount: number, reason: string?)
+	if amount == 0 then
+		return
+	end
 	session.Data.Coins += amount
-	if amount > 0 then
-		S.Players.Fx(session.Player, "Coins", { Amount = amount, Reason = reason })
+	S.Players.Fx(session.Player, "Coins", { Amount = amount, Reason = reason })
+	S.Leaderboard.UpdateStats(session)
+	S.Players.MarkDirty(session)
+end
+
+function FarmService.Spend(session: any, amount: number): boolean
+	if session.Data.Coins < amount then
+		return false
+	end
+	session.Data.Coins -= amount
+	S.Players.MarkDirty(session)
+	return true
+end
+
+function FarmService.AddXp(session: any, amount: number)
+	local data = session.Data
+	if amount <= 0 then
+		return
+	end
+	data.TotalXp += amount
+	if data.Level >= Config.Levels.Max then
+		return
+	end
+	data.Xp += amount
+	local leveled = false
+	while data.Level < Config.Levels.Max and data.Xp >= GameData.XpToNext(data.Level) do
+		data.Xp -= GameData.XpToNext(data.Level)
+		data.Level += 1
+		leveled = true
+		local gift = Config.Levels.CoinsPerLevel * data.Level
+		data.Coins += gift
+		S.Players.Fx(session.Player, "LevelUp", { Level = data.Level, Coins = gift, Unlocks = FarmService.UnlocksAt(data.Level) })
+	end
+	if leveled then
+		S.Orders.EnsureSlots(session)
+		FarmService.RenderAll(session)
+		S.Players.SaveSoon(session)
+	end
+	S.Leaderboard.UpdateStats(session)
+	S.Players.MarkDirty(session)
+end
+
+-- Что открывается на уровне (для баннера).
+function FarmService.UnlocksAt(level: number): { string }
+	local out = {}
+	for _, c in Config.Crops do
+		if c.Level == level then
+			table.insert(out, GameData.ItemLabel(c.Id))
+		end
+	end
+	for _, id in Config.BuildingOrder do
+		local b = (Config.Buildings :: any)[id]
+		if b.Level == level then
+			table.insert(out, b.Icon .. " " .. b.Name)
+		end
+	end
+	for _, id in Config.PenOrder do
+		local p = (Config.Pens :: any)[id]
+		if p.Level == level then
+			table.insert(out, p.Icon .. " " .. p.Name)
+		end
+	end
+	for _, r in Config.Recipes do
+		if r.Level == level and (Config.Buildings :: any)[r.Building].Level < level then
+			table.insert(out, GameData.ItemLabel(r.Id))
+		end
+	end
+	for _, d in Config.Decor do
+		if d.Level == level then
+			table.insert(out, d.Icon .. " " .. d.Title)
+		end
+	end
+	return out
+end
+
+function FarmService.BoostActive(session: any): boolean
+	return (session.Data.BoostUntil or 0) > os.time()
+end
+
+-- Длительность работы с учётом Studio и ускорителя.
+function FarmService.Duration(session: any, base: number): number
+	local d = GameData.Scaled(base)
+	if FarmService.BoostActive(session) then
+		d = math.max(2, math.floor(d / Config.Boost.Multiplier))
+	end
+	return d
+end
+
+-- ---------------------------------------------------------------------
+-- Амбар
+-- ---------------------------------------------------------------------
+function FarmService.BarnCapacity(session: any): number
+	local cap = Config.Barn.Base + Config.Barn.Step * (session.Data.BarnUpgrades or 0)
+	if session.Owns.Big_Barn then
+		cap += Config.Barn.BigBarnBonus
+	end
+	return cap
+end
+
+function FarmService.BarnUsed(session: any): number
+	local n = 0
+	for _, count in session.Data.Items do
+		n += count
+	end
+	return n
+end
+
+function FarmService.Count(session: any, id: string): number
+	return session.Data.Items[id] or 0
+end
+
+function FarmService.Has(session: any, items: { [string]: number }): boolean
+	for id, n in items do
+		if FarmService.Count(session, id) < n then
+			return false
+		end
+	end
+	return true
+end
+
+-- Чего не хватает: «🌾×2 🌽×1»
+function FarmService.Missing(session: any, items: { [string]: number }): string
+	local miss = {}
+	for id, n in items do
+		local have = FarmService.Count(session, id)
+		if have < n then
+			miss[id] = n - have
+		end
+	end
+	return GameData.FormatItems(miss)
+end
+
+function FarmService.FreeSpace(session: any): number
+	return FarmService.BarnCapacity(session) - FarmService.BarnUsed(session)
+end
+
+-- Добавляет предметы. Без force проверяет место в амбаре.
+function FarmService.AddItems(session: any, items: { [string]: number }, force: boolean?): (boolean, string?)
+	local total = 0
+	for _, n in items do
+		total += n
+	end
+	if not force and total > FarmService.FreeSpace(session) then
+		return false, "В амбаре нет места. Улучшите амбар или продайте лишнее."
+	end
+	local data = session.Data
+	for id, n in items do
+		if n > 0 and GameData.Item(id) then
+			data.Items[id] = (data.Items[id] or 0) + n
+			if id == "Egg" then
+				table.insert(data.EggBatches, { Count = n, LaidAt = os.time() })
+			end
+		end
 	end
 	S.Players.MarkDirty(session)
+	return true
+end
+
+-- Списывает предметы (проверьте Has заранее). Яйца списываются начиная с самых старых.
+function FarmService.RemoveItems(session: any, items: { [string]: number }): boolean
+	if not FarmService.Has(session, items) then
+		return false
+	end
+	local data = session.Data
+	for id, n in items do
+		data.Items[id] -= n
+		if data.Items[id] <= 0 then
+			data.Items[id] = nil
+		end
+		if id == "Egg" then
+			local left = n
+			while left > 0 and #data.EggBatches > 0 do
+				local batch = data.EggBatches[1]
+				local take = math.min(batch.Count, left)
+				batch.Count -= take
+				left -= take
+				if batch.Count <= 0 then
+					table.remove(data.EggBatches, 1)
+				end
+			end
+		end
+	end
+	S.Players.MarkDirty(session)
+	return true
+end
+
+-- Сверка партий яиц с количеством (на случай старых данных).
+local function syncEggBatches(data: any)
+	local total = 0
+	for _, b in data.EggBatches do
+		total += b.Count
+	end
+	local have = data.Items.Egg or 0
+	if total < have then
+		table.insert(data.EggBatches, { Count = have - total, LaidAt = os.time() })
+	elseif total > have then
+		local extra = total - have
+		while extra > 0 and #data.EggBatches > 0 do
+			local b = data.EggBatches[1]
+			local take = math.min(b.Count, extra)
+			b.Count -= take
+			extra -= take
+			if b.Count <= 0 then
+				table.remove(data.EggBatches, 1)
+			end
+		end
+	end
+end
+
+-- Обычные яйца портятся через RotTime и превращаются в удобрение.
+function FarmService.RotEggs(session: any)
+	local data = session.Data
+	local rotTime = GameData.Seconds("RotTime")
+	local now = os.time()
+	local rotted = 0
+	while #data.EggBatches > 0 and now - data.EggBatches[1].LaidAt >= rotTime do
+		local b = table.remove(data.EggBatches, 1)
+		rotted += b.Count
+	end
+	if rotted > 0 then
+		data.Items.Egg = math.max(0, (data.Items.Egg or 0) - rotted)
+		if data.Items.Egg == 0 then
+			data.Items.Egg = nil
+		end
+		data.Fertilizer += rotted * Config.Egg.FertilizerPerEgg
+		data.Stats.EggsRotted += rotted
+		S.Players.Notify(session.Player, string.format("🥚 Протухло яиц: %d. Они стали удобрением (+%d 🌱).", rotted, rotted * Config.Egg.FertilizerPerEgg), "info")
+		S.Players.MarkDirty(session)
+	end
+end
+
+-- Когда протухнет самая старая партия (для подсказок).
+function FarmService.NextRotAt(session: any): number
+	local b = session.Data.EggBatches[1]
+	if not b then
+		return 0
+	end
+	return b.LaidAt + GameData.Seconds("RotTime")
+end
+
+function FarmService.UpgradeBarn(session: any): (boolean, string?)
+	local data = session.Data
+	if data.BarnUpgrades >= Config.Barn.MaxUpgrades then
+		return false, "Амбар уже максимального размера"
+	end
+	local cost = Config.Barn.UpgradeCost(data.BarnUpgrades + 1)
+	if not FarmService.Spend(session, cost) then
+		return false, string.format("Нужно %d монет", cost)
+	end
+	data.BarnUpgrades += 1
+	FarmService.RenderBarn(session)
+	S.Players.Fx(session.Player, "Upgrade", { Name = "Амбар больше" })
+	S.Players.SaveSoon(session)
+	return true, string.format("Амбар вмещает %d предметов", FarmService.BarnCapacity(session))
 end
 
 -- ---------------------------------------------------------------------
 -- Грядки
 -- ---------------------------------------------------------------------
-local function bedState(session: any, index: number): (string, number)
-	if index > FarmService.BedCount(session) then
-		return "Locked", 0
+function FarmService.FieldCount(session: any): number
+	local n = 0
+	for _ in session.Data.Fields do
+		n += 1
 	end
-	local plant = session.Data.Garden[tostring(index)]
-	if not plant then
-		return "Empty", 0
-	end
-	local grow = GameData.Seconds("GrowTime")
-	local progress = math.clamp((os.time() - plant.PlantedAt) / grow, 0, 1)
-	if progress >= 1 then
-		return "Ripe", 1
-	end
-	return "Growing", progress
+	return n
 end
-FarmService.BedState = bedState
 
-local function cropPart(parent: Instance, cf: CFrame, size: Vector3, color: Color3, material: Enum.Material?, ball: boolean?)
+function FarmService.MaxFields(session: any): number
+	return Config.Fields.Max + (if session.Owns.VIP_Farmer then Config.Fields.VipExtra else 0)
+end
+
+-- VIP-грядки (15–16) открываются пропуском без покупки.
+local function syncVipFields(session: any)
+	local data = session.Data
+	if session.Owns.VIP_Farmer then
+		for i = Config.Fields.Max + 1, Config.Fields.Max + Config.Fields.VipExtra do
+			if not data.Fields[tostring(i)] then
+				data.Fields[tostring(i)] = {}
+			end
+		end
+	end
+end
+FarmService.SyncVipFields = syncVipFields
+
+function FarmService.NextFieldCost(session: any): (any, number?)
+	local count = 0
+	for i = 1, Config.Fields.Max do
+		if session.Data.Fields[tostring(i)] then
+			count += 1
+		end
+	end
+	if count >= Config.Fields.Max then
+		return nil, nil
+	end
+	return Config.Fields.Costs[count - Config.Fields.Base + 1], count + 1
+end
+
+function FarmService.BuyField(session: any): (boolean, string?)
+	local def, index = FarmService.NextFieldCost(session)
+	if not def then
+		return false, "Все грядки уже куплены"
+	end
+	if session.Data.Level < def.Level then
+		return false, string.format("Нужен уровень %d", def.Level)
+	end
+	if not FarmService.Spend(session, def.Cost) then
+		return false, string.format("Нужно %d монет", def.Cost)
+	end
+	session.Data.Fields[tostring(index)] = {}
+	FarmService.RenderField(session, index :: number)
+	S.Players.Fx(session.Player, "Upgrade", { Name = "Новая грядка" })
+	S.Players.SaveSoon(session)
+	return true, "Новая грядка готова к посадке"
+end
+
+export type FieldState = "Locked" | "Empty" | "Growing" | "Ripe"
+
+function FarmService.FieldState(session: any, index: number): (FieldState, any?)
+	local f = session.Data.Fields[tostring(index)]
+	if not f then
+		return "Locked", nil
+	end
+	if not f.Crop then
+		return "Empty", f
+	end
+	if os.time() >= f.PlantedAt + f.Duration then
+		return "Ripe", f
+	end
+	return "Growing", f
+end
+
+function FarmService.Plant(session: any, index: number, cropId: string, fertilize: boolean?): (boolean, string?)
+	local state, f = FarmService.FieldState(session, index)
+	if state == "Locked" then
+		return false, "Эта грядка ещё не куплена"
+	elseif state ~= "Empty" then
+		return false, "Грядка занята"
+	end
+	local crop = GameData.Crop(cropId)
+	if not crop then
+		return false, "Неизвестная культура"
+	end
+	local data = session.Data
+	if data.Level < crop.Level then
+		return false, string.format("%s открывается на уровне %d", GameData.ItemLabel(cropId), crop.Level)
+	end
+	if fertilize and data.Fertilizer <= 0 then
+		fertilize = false
+	end
+	-- Семена: своя единица урожая или монеты
+	if FarmService.Count(session, cropId) > 0 then
+		FarmService.RemoveItems(session, { [cropId] = 1 })
+	elseif not FarmService.Spend(session, crop.SeedCost) then
+		return false, string.format("Нет %s и монет на семена (%d)", GameData.Item(cropId).Name, crop.SeedCost)
+	end
+	if fertilize then
+		data.Fertilizer -= 1
+	end
+	local field = f :: any
+	field.Crop = cropId
+	field.PlantedAt = os.time()
+	field.Duration = FarmService.Duration(session, crop.GrowTime)
+	field.Fertilized = fertilize == true
+	S.Rewards.Track(session, "Plant", 1)
+	FarmService.RenderField(session, index)
+	S.Players.MarkDirty(session)
+	return true
+end
+
+function FarmService.Harvest(session: any, index: number): (boolean, string?)
+	local state, f = FarmService.FieldState(session, index)
+	if state ~= "Ripe" then
+		return false, if state == "Growing" then "Ещё растёт" else "Нечего собирать"
+	end
+	local field = f :: any
+	local crop = GameData.Crop(field.Crop)
+	local amount = crop.Yield * (if field.Fertilized then 2 else 1)
+	local ok, msg = FarmService.AddItems(session, { [field.Crop] = amount })
+	if not ok then
+		S.Players.Fx(session.Player, "BarnFull")
+		return false, msg
+	end
+	local cropId = field.Crop
+	field.Crop = nil
+	field.PlantedAt = nil
+	field.Duration = nil
+	field.Fertilized = nil
+	session.Data.Stats.Harvests += 1
+	FarmService.AddXp(session, GameData.Item(cropId).Xp * amount)
+	S.Rewards.Track(session, "Harvest", amount)
+	S.Players.Fx(session.Player, "Harvest", { Item = cropId, Count = amount, Index = index })
+	FarmService.RenderField(session, index)
+	return true, string.format("+%s", GameData.ItemLabel(cropId, amount))
+end
+
+-- Собрать всё созревшее и (по желанию) засеять пустые грядки.
+function FarmService.HarvestAll(session: any): (boolean, string?)
+	local before = table.clone(session.Data.Items)
+	local any = false
+	local lastErr: string? = nil
+	for i = 1, #session.Plot.Fields do
+		if FarmService.FieldState(session, i) == "Ripe" then
+			local ok, msg = FarmService.Harvest(session, i)
+			if ok then
+				any = true
+			else
+				lastErr = msg
+				break
+			end
+		end
+	end
+	if not any then
+		return false, lastErr or "Нет созревших грядок"
+	end
+	local got: { [string]: number } = {}
+	for id, n in session.Data.Items do
+		local diff = n - (before[id] or 0)
+		if diff > 0 then
+			got[id] = diff
+		end
+	end
+	return true, "Собрано: " .. GameData.FormatItems(got)
+end
+
+function FarmService.PlantAll(session: any, cropId: string, fertilize: boolean?): (boolean, string?)
+	local planted = 0
+	local lastErr: string? = nil
+	for i = 1, #session.Plot.Fields do
+		if FarmService.FieldState(session, i) == "Empty" then
+			local ok, msg = FarmService.Plant(session, i, cropId, fertilize)
+			if ok then
+				planted += 1
+			else
+				lastErr = msg
+				break
+			end
+		end
+	end
+	if planted == 0 then
+		return false, lastErr or "Нет пустых грядок"
+	end
+	return true, string.format("Посажено грядок: %d", planted)
+end
+
+-- ---------------------------------------------------------------------
+-- Визуал грядок
+-- ---------------------------------------------------------------------
+local function cropPart(parent: Instance, cf: CFrame, size: Vector3, color: Color3, shape: Enum.PartType?)
 	local p = Instance.new("Part")
 	p.Anchored = true
 	p.CanCollide = false
@@ -72,315 +475,405 @@ local function cropPart(parent: Instance, cf: CFrame, size: Vector3, color: Colo
 	p.Size = size
 	p.CFrame = cf
 	p.Color = color
-	p.Material = material or Enum.Material.SmoothPlastic
-	if ball then
-		p.Shape = Enum.PartType.Ball
+	p.Material = Enum.Material.SmoothPlastic
+	if shape then
+		p.Shape = shape
 	end
 	p.Parent = parent
 end
 
-local function renderBed(session: any, index: number)
-	local bed = session.Plot.Beds[index] :: BasePart
-	local state, progress = bedState(session, index)
-	-- Растения перестраиваются только при смене стадии роста.
-	local stageKey = state .. tostring(math.floor(progress * 4))
-	local crops = bed:FindFirstChild("Crops")
-	local rebuild = not crops or bed:GetAttribute("StageKey") ~= stageKey
-	bed:SetAttribute("State", state)
-	bed:SetAttribute("StageKey", stageKey)
-	local folder: Instance = crops or Instance.new("Folder")
-	if rebuild then
-		if crops then
-			crops:Destroy()
-		end
-		folder = Instance.new("Folder")
-		folder.Name = "Crops"
-		folder.Parent = bed
-	end
-	if rebuild and (state == "Growing" or state == "Ripe") then
-		local stageScale = state == "Ripe" and 1 or (0.3 + progress * 0.5)
-		for row = -1, 1 do
-			for col = -1, 1 do
-				local base = bed.CFrame * CFrame.new(col * 2.6, bed.Size.Y / 2, row * 1.6)
-				local h = 3.2 * stageScale
-				cropPart(folder, base * CFrame.new(0, h / 2, 0), Vector3.new(0.35, h, 0.35), Color3.fromRGB(90, 170, 70), Enum.Material.Grass)
-				cropPart(folder, base * CFrame.new(0.4, h * 0.6, 0) * CFrame.Angles(0, 0, math.rad(-35)), Vector3.new(0.15, 1.2 * stageScale, 0.6 * stageScale), Color3.fromRGB(110, 190, 80), Enum.Material.Grass)
-				if state == "Ripe" then
-					cropPart(folder, base * CFrame.new(0, h * 0.75, -0.3), Vector3.new(0.6, 1.3, 0.6), Color3.fromRGB(255, 210, 60), Enum.Material.SmoothPlastic)
+local function buildPlants(folder: Folder, base: CFrame, cropId: string, stage: number)
+	-- stage: 1 росток, 2 растёт, 3 созрел
+	local crop = GameData.Crop(cropId)
+	local green = Color3.fromRGB(80, 170, 70)
+	for gx = -1, 1 do
+		for gz = -1, 1 do
+			local p = base * CFrame.new(gx * 2.5, 1, gz * 2.4)
+			if stage == 1 then
+				cropPart(folder, p * CFrame.new(0, 0.35, 0), Vector3.new(0.3, 0.7, 0.3), green)
+				cropPart(folder, p * CFrame.new(0, 0.8, 0), Vector3.new(0.8, 0.25, 0.4), green, Enum.PartType.Ball)
+			else
+				local h = if stage == 2 then 1.2 else 2
+				if cropId == "Pumpkin" or cropId == "Strawberry" then
+					cropPart(folder, p * CFrame.new(0, 0.3, 0), Vector3.new(1.6, 0.5, 1.6), green, Enum.PartType.Ball)
+					if stage == 3 then
+						local size = if cropId == "Pumpkin" then Vector3.new(1.7, 1.3, 1.7) else Vector3.new(0.7, 0.8, 0.7)
+						cropPart(folder, p * CFrame.new(0.2, 0.7, 0.1), size, crop.Color, Enum.PartType.Ball)
+					end
+				elseif cropId == "Carrot" then
+					cropPart(folder, p * CFrame.new(0, h / 2, 0), Vector3.new(0.9, h, 0.5), green, Enum.PartType.Ball)
+					if stage == 3 then
+						cropPart(folder, p * CFrame.new(0, 0.15, 0), Vector3.new(0.6, 0.4, 0.6), crop.Color, Enum.PartType.Ball)
+					end
+				else
+					local color = if stage == 3 then crop.Color else green
+					cropPart(folder, p * CFrame.new(0, h / 2, 0), Vector3.new(0.35, h, 0.35), green)
+					cropPart(folder, p * CFrame.new(0, h + 0.2, 0), Vector3.new(0.6, if stage == 3 then 1 else 0.6, 0.6), color, Enum.PartType.Ball)
 				end
 			end
 		end
 	end
-	local prompt = bed:FindFirstChild("GardenPrompt") :: ProximityPrompt?
-	if prompt then
-		if state == "Empty" then
-			prompt.Enabled = true
-			prompt.ActionText = string.format("Посадить (удобрение: %d)", session.Data.Fertilizer)
-		elseif state == "Ripe" then
-			prompt.Enabled = true
-			prompt.ActionText = string.format("Собрать урожай (+%d монет)", Config.Farm.HarvestCoins)
-		else
-			prompt.Enabled = false
-		end
+end
+
+local function fieldLabel(field: BasePart): TextLabel?
+	local gui = field:FindFirstChild("Label")
+	return gui and gui:FindFirstChild("Text", true) :: TextLabel?
+end
+
+function FarmService.RenderField(session: any, index: number)
+	if not session.Plot then
+		return
 	end
-	local gui = bed:FindFirstChild("Label") :: BillboardGui?
-	local label = gui and gui:FindFirstChild("Text", true) :: TextLabel?
-	if gui and label then
-		gui.Enabled = true
+	local field = session.Plot.Fields[index]
+	if not field then
+		return
+	end
+	local dyn = session.Plot.Dynamic
+	local name = "Crop_" .. index
+	local state, f = FarmService.FieldState(session, index)
+	local stage = 0
+	if state == "Growing" then
+		local frac = (os.time() - f.PlantedAt) / math.max(1, f.Duration)
+		stage = if frac < 0.5 then 1 else 2
+	elseif state == "Ripe" then
+		stage = 3
+	end
+	local key = if f and f.Crop then f.Crop .. stage else tostring(stage)
+	local existing = dyn:FindFirstChild(name)
+	if not existing or existing:GetAttribute("Key") ~= key then
+		if existing then
+			existing:Destroy()
+		end
+		local folder = Instance.new("Folder")
+		folder.Name = name
+		folder:SetAttribute("Key", key)
+		if f and f.Crop and stage > 0 then
+			buildPlants(folder, field.CFrame * CFrame.new(0, -0.5, 0), f.Crop, stage)
+		end
+		folder.Parent = dyn
+	end
+	field.Color = if state == "Locked" then Color3.fromRGB(120, 150, 90) elseif f and f.Fertilized then Color3.fromRGB(80, 54, 34) else Color3.fromRGB(110, 74, 46)
+	field.Material = if state == "Locked" then Enum.Material.Grass else Enum.Material.Ground
+	local label = fieldLabel(field)
+	local prompt = field:FindFirstChild("FieldPrompt") :: ProximityPrompt?
+	if label then
 		if state == "Locked" then
-			label.Text = "🔒 Грядка: улучшение фермы"
-		elseif state == "Empty" then
-			label.Text = "🌱 Пустая грядка"
-		elseif state == "Ripe" then
-			label.Text = "🌽 Урожай готов!"
-		else
-			local plant = session.Data.Garden[tostring(index)]
-			local left = plant.PlantedAt + GameData.Seconds("GrowTime") - os.time()
-			label.Text = "🌱 " .. GameData.FormatTime(left)
-		end
-	end
-	bed.Transparency = state == "Locked" and 0.5 or 0
-end
-
-function FarmService.Plant(session: any, index: number): (boolean, string?)
-	local state = bedState(session, index)
-	if state == "Locked" then
-		return false, "Эта грядка ещё закрыта. Откройте её в окне «Ферма»."
-	elseif state ~= "Empty" then
-		return false, "На грядке уже растёт урожай"
-	end
-	if session.Data.Fertilizer < Config.Farm.FertilizerPerPlant then
-		return false, "Нужно удобрение. Оно получается из протухших яиц."
-	end
-	session.Data.Fertilizer -= Config.Farm.FertilizerPerPlant
-	session.Data.Garden[tostring(index)] = { PlantedAt = os.time() }
-	S.Rewards.Track(session, "Plant", 1)
-	renderBed(session, index)
-	Sounds.Play("Collect", 0.5, session.Plot.Beds[index])
-	S.Players.MarkDirty(session)
-	return true, string.format("Посажено! Урожай будет через %s.", GameData.FormatDuration(GameData.Seconds("GrowTime")))
-end
-
-function FarmService.Harvest(session: any, index: number): (boolean, string?)
-	if bedState(session, index) ~= "Ripe" then
-		return false, "Урожай ещё не созрел"
-	end
-	session.Data.Garden[tostring(index)] = nil
-	session.Data.Stats.Harvests += 1
-	FarmService.AddCoins(session, Config.Farm.HarvestCoins, "Урожай")
-	S.Rewards.Track(session, "Harvest", 1)
-	renderBed(session, index)
-	Sounds.Play("Sale", 0.6, session.Plot.Beds[index])
-	S.Players.SaveSoon(session)
-	return true, string.format("Урожай собран: +%d монет", Config.Farm.HarvestCoins)
-end
-
--- ---------------------------------------------------------------------
--- Украшения участка
--- ---------------------------------------------------------------------
-local function part(parent: Instance, props: { [string]: any }): BasePart
-	local p = Instance.new(props.ClassName or "Part") :: BasePart
-	p.Anchored = true
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	for k, v in props do
-		if k ~= "ClassName" then
-			(p :: any)[k] = v
-		end
-	end
-	p.Parent = parent
-	return p
-end
-
-local DECOR_BUILDERS: { [string]: (folder: Instance, cf: CFrame) -> () } = {
-	Flowerbed = function(folder, cf)
-		local base = cf * CFrame.new(12, 0, -20)
-		part(folder, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.8, 8, 8), CFrame = base * CFrame.new(0, 0.4, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(110, 80, 50), Material = Enum.Material.Ground })
-		Decor.Flowers(folder, (base * CFrame.new(0, 0.6, 0)).Position, 14)
-	end,
-	Scarecrow = function(folder, cf)
-		local base = cf * CFrame.new(30, 0, 36)
-		part(folder, { Size = Vector3.new(0.6, 8, 0.6), CFrame = base * CFrame.new(0, 4, 0), Color = Color3.fromRGB(120, 85, 50), Material = Enum.Material.Wood })
-		part(folder, { Size = Vector3.new(6, 0.5, 0.5), CFrame = base * CFrame.new(0, 5.8, 0), Color = Color3.fromRGB(120, 85, 50), Material = Enum.Material.Wood })
-		part(folder, { Size = Vector3.new(2.6, 3, 1.4), CFrame = base * CFrame.new(0, 5, 0), Color = Color3.fromRGB(190, 70, 60), Material = Enum.Material.Fabric })
-		part(folder, { Shape = Enum.PartType.Ball, Size = Vector3.one * 2, CFrame = base * CFrame.new(0, 7.6, 0), Color = Color3.fromRGB(240, 200, 120), Material = Enum.Material.Fabric })
-		part(folder, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 3.6, 3.6), CFrame = base * CFrame.new(0, 8.4, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(200, 170, 90), Material = Enum.Material.Fabric })
-		part(folder, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.2, 1.6, 1.6), CFrame = base * CFrame.new(0, 9, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(200, 170, 90), Material = Enum.Material.Fabric })
-	end,
-	Lanterns = function(folder, cf)
-		for _, z in { -34, -22, -10 } do
-			for _, x in { -7, 7 } do
-				Decor.Torch(folder, (cf * CFrame.new(x, 0, z)).Position, 5)
+			local def, nextIndex = FarmService.NextFieldCost(session)
+			if def and nextIndex == index then
+				label.Text = string.format("🔒 %d 💰 · ур. %d", def.Cost, def.Level)
+			else
+				label.Text = if index > Config.Fields.Max then "👑 VIP-грядка" else "🔒"
 			end
+		elseif state == "Empty" then
+			label.Text = "Посадить"
+		elseif state == "Growing" then
+			label.Text = string.format("%s %s", GameData.Item(f.Crop).Icon, GameData.FormatTime(f.PlantedAt + f.Duration - os.time()))
+		else
+			label.Text = "✅ " .. GameData.ItemLabel(f.Crop)
 		end
-	end,
-	Windmill = function(folder, cf)
-		local base = cf * CFrame.new(40, 0, 2)
-		part(folder, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(16, 7, 7), CFrame = base * CFrame.new(0, 8, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(235, 225, 205), Material = Enum.Material.Plaster })
-		part(folder, { ClassName = "WedgePart", Size = Vector3.new(8, 4, 4), CFrame = base * CFrame.new(0, 18, 2) , Color = Color3.fromRGB(170, 70, 55), Material = Enum.Material.WoodPlanks })
-		part(folder, { ClassName = "WedgePart", Size = Vector3.new(8, 4, 4), CFrame = base * CFrame.new(0, 18, -2) * CFrame.Angles(0, math.pi, 0), Color = Color3.fromRGB(170, 70, 55), Material = Enum.Material.WoodPlanks })
-		local hubCF = base * CFrame.new(0, 15, -4.2)
-		local blades = Instance.new("Model")
-		blades.Name = "Blades"
-		local hub = part(blades, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 1.6, 1.6), CFrame = hubCF * CFrame.Angles(0, math.rad(90), 0), Color = Color3.fromRGB(90, 60, 40), Material = Enum.Material.Wood, CanCollide = false })
-		blades.PrimaryPart = hub
-		-- Точка вращения модели — центр втулки в ориентации мельницы.
-		hub.PivotOffset = CFrame.Angles(0, math.rad(-90), 0)
-		for i = 0, 3 do
-			part(blades, { Size = Vector3.new(1.4, 9, 0.2), CFrame = hubCF * CFrame.Angles(0, 0, i * math.pi / 2) * CFrame.new(0, 5, -0.3), Color = Color3.fromRGB(245, 240, 225), Material = Enum.Material.Fabric, CanCollide = false })
-		end
-		blades:SetAttribute("SpinHome", hubCF)
-		blades:SetAttribute("SpinSpeed", 0.8)
-		blades:AddTag("CP_Spin")
-		blades.Parent = folder
-	end,
-	Pond = function(folder, cf)
-		local base = cf * CFrame.new(36, 0, -34)
-		part(folder, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 14, 14), CFrame = base * CFrame.new(0, 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(140, 120, 90), Material = Enum.Material.Slate })
-		part(folder, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 12, 12), CFrame = base * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(70, 160, 220), Material = Enum.Material.Glass, Transparency = 0.2, CanCollide = false })
-		for i, offset in { Vector3.new(-2, 0, 1), Vector3.new(2.5, 0, -1.5) } do
-			local d = base * CFrame.new(offset) * CFrame.Angles(0, i * 1.7, 0)
-			part(folder, { Shape = Enum.PartType.Ball, Size = Vector3.new(1.4, 1.4, 1.4), CFrame = d * CFrame.new(0, 0.9, 0), Color = Color3.new(1, 1, 1), CanCollide = false })
-			part(folder, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.8, CFrame = d * CFrame.new(0, 1.6, -0.6), Color = Color3.fromRGB(60, 130, 70), CanCollide = false })
-			part(folder, { Size = Vector3.new(0.3, 0.2, 0.5), CFrame = d * CFrame.new(0, 1.5, -1.1), Color = Color3.fromRGB(255, 170, 40), CanCollide = false })
-		end
-	end,
-}
+	end
+	if prompt then
+		prompt.ActionText = if state == "Locked" then "Купить грядку" elseif state == "Empty" then "Посадить" elseif state == "Ripe" then "Собрать" else "Растёт"
+		prompt.ObjectText = "Грядка"
+	end
+end
 
+function FarmService.RenderFields(session: any)
+	for i = 1, #session.Plot.Fields do
+		FarmService.RenderField(session, i)
+	end
+end
+
+-- ---------------------------------------------------------------------
+-- Загоны и постройки: покупка
+-- ---------------------------------------------------------------------
+function FarmService.Build(session: any, kind: any, id: any): (boolean, string?)
+	local data = session.Data
+	if kind == "Pen" then
+		local def = (Config.Pens :: any)[id]
+		if not def then
+			return false, "Неизвестный загон"
+		end
+		if data.Pens[id] then
+			return false, "Уже построено"
+		end
+		if data.Level < def.Level then
+			return false, string.format("%s откроется на уровне %d", def.Name, def.Level)
+		end
+		if not FarmService.Spend(session, def.Cost) then
+			return false, string.format("Нужно %d монет", def.Cost)
+		end
+		data.Pens[id] = { Animals = {} }
+		-- первое животное в подарок
+		table.insert(data.Pens[id].Animals, S.Data.NewAnimal(def.Animal, true))
+		S.Animals.PlacePending(session)
+		S.Animals.RenderPen(session, id)
+		S.Players.Fx(session.Player, "Upgrade", { Name = def.Name })
+		S.Players.SaveSoon(session)
+		return true, string.format("%s построен! Первое животное — в подарок.", def.Name)
+	elseif kind == "Building" then
+		local def = (Config.Buildings :: any)[id]
+		if not def then
+			return false, "Неизвестная постройка"
+		end
+		if data.Buildings[id] then
+			return false, "Уже построено"
+		end
+		if data.Level < def.Level then
+			return false, string.format("%s откроется на уровне %d", def.Name, def.Level)
+		end
+		if not FarmService.Spend(session, def.Cost) then
+			return false, string.format("Нужно %d монет", def.Cost)
+		end
+		data.Buildings[id] = { Queue = {}, Ready = {}, StartedAt = 0 }
+		S.Production.RenderBuilding(session, id)
+		S.Players.Fx(session.Player, "Upgrade", { Name = def.Name })
+		S.Players.SaveSoon(session)
+		return true, def.Name .. " построена!"
+	end
+	return false, "Некорректный запрос"
+end
+
+-- ---------------------------------------------------------------------
+-- Украшения
+-- ---------------------------------------------------------------------
 function FarmService.RenderDecor(session: any)
-	local plotModel = session.Plot.Model
-	local old = plotModel:FindFirstChild("FarmDecor")
+	local dyn = session.Plot.Dynamic
+	local old = dyn:FindFirstChild("FarmDecor")
 	if old then
 		old:Destroy()
 	end
 	local folder = Instance.new("Folder")
 	folder.Name = "FarmDecor"
-	folder.Parent = plotModel
-	for _, def in Config.Upgrades do
-		if def.Kind == "Decor" and session.Data.Upgrades[def.Id] then
-			local builder = DECOR_BUILDERS[def.Id]
-			if builder then
-				builder(folder, session.Plot.CFrame)
+	for _, def in Config.Decor do
+		if session.Data.Decor[def.Id] then
+			Decor.BuildItem(def.Id, folder, session.Plot.CFrame)
+		end
+	end
+	folder.Parent = dyn
+end
+
+function FarmService.BuyDecor(session: any, id: any): (boolean, string?)
+	local def = type(id) == "string" and GameData.Decor(id)
+	if not def then
+		return false, "Неизвестное украшение"
+	end
+	if def.Robux then
+		return false, "Это украшение есть только в Магазине"
+	end
+	local data = session.Data
+	if data.Decor[id] then
+		return false, "Уже куплено"
+	end
+	if data.Level < def.Level then
+		return false, string.format("Откроется на уровне %d", def.Level)
+	end
+	if not FarmService.Spend(session, def.Cost) then
+		return false, string.format("Нужно %d монет", def.Cost)
+	end
+	data.Decor[id] = true
+	FarmService.RenderDecor(session)
+	S.Players.Fx(session.Player, "Upgrade", { Name = def.Title })
+	S.Players.SaveSoon(session)
+	return true, def.Title .. " украшает вашу ферму!"
+end
+
+function FarmService.GrantDecor(session: any, id: string)
+	session.Data.Decor[id] = true
+	FarmService.RenderDecor(session)
+end
+
+-- ---------------------------------------------------------------------
+-- Табличка, амбар, всё сразу
+-- ---------------------------------------------------------------------
+function FarmService.RenderSign(session: any)
+	local plot = session.Plot
+	if not plot then
+		return
+	end
+	local data = session.Data
+	for _, d in plot.Sign:GetDescendants() do
+		if d:IsA("TextLabel") then
+			if d.Name == "OwnerName" then
+				d.Text = (if session.Owns.VIP_Farmer then "👑 " else "") .. "Ферма " .. session.Player.DisplayName
+			elseif d.Name == "Info" then
+				d.Text = string.format("⭐ Уровень %d   ❤ %d", data.Level, data.Likes)
 			end
 		end
 	end
 end
 
--- ---------------------------------------------------------------------
--- Покупка улучшений
--- ---------------------------------------------------------------------
-function FarmService.BuyUpgrade(session: any, id: any): (boolean, string?)
-	if type(id) ~= "string" then
-		return false, "Неизвестное улучшение"
+function FarmService.ClearSign(plot: any)
+	for _, d in plot.Sign:GetDescendants() do
+		if d:IsA("TextLabel") then
+			if d.Name == "OwnerName" then
+				d.Text = "Свободная ферма"
+			elseif d.Name == "Info" then
+				d.Text = ""
+			end
+		end
 	end
-	local def = upgradeDef(id)
-	if not def then
-		return false, "Неизвестное улучшение"
-	end
-	local data = session.Data
-	if data.Upgrades[id] then
-		return false, "Уже куплено"
-	end
-	if def.Requires and not data.Upgrades[def.Requires] then
-		local req = upgradeDef(def.Requires)
-		return false, "Сначала купите «" .. (req and req.Title or def.Requires) .. "»"
-	end
-	if data.Coins < def.Cost then
-		return false, string.format("Не хватает монет: нужно %d, у вас %d", def.Cost, data.Coins)
-	end
-	data.Coins -= def.Cost
-	data.Upgrades[id] = true
-	if def.Kind == "Nest" then
-		S.Chickens.OnNestsChanged(session)
-	end
-	FarmService.Refresh(session)
-	FarmService.RenderDecor(session)
-	S.Players.Fx(session.Player, "Upgrade", { Name = def.Title, Kind = "Farm" })
-	S.Players.MarkDirty(session)
-	S.Players.SaveSoon(session)
-	return true, "Куплено: " .. def.Title
 end
 
-function FarmService.Refresh(session: any)
-	if not session.Plot then
-		return
+function FarmService.RenderBarn(session: any)
+	local station = session.Plot.Barn.Parent:FindFirstChild("BarnStation")
+	local label = station and station:FindFirstChild("Text", true) :: TextLabel?
+	if label then
+		label.Text = string.format("🏚 Амбар %d/%d", FarmService.BarnUsed(session), FarmService.BarnCapacity(session))
 	end
-	for i = 1, MAX_BEDS do
-		renderBed(session, i)
+end
+
+function FarmService.RenderAll(session: any)
+	syncVipFields(session)
+	FarmService.RenderFields(session)
+	FarmService.RenderDecor(session)
+	FarmService.RenderSign(session)
+	FarmService.RenderBarn(session)
+	S.Animals.RenderAll(session)
+	S.Production.RenderAll(session)
+end
+
+-- Ускоритель за Robux.
+function FarmService.ApplyBoost(session: any)
+	local data = session.Data
+	local now = os.time()
+	local duration = GameData.Scaled(Config.Boost.Duration)
+	data.BoostUntil = math.max(data.BoostUntil or 0, now) + duration
+	-- уже идущие посадки тоже ускоряются: оставшееся время делится пополам
+	for _, f in data.Fields do
+		if f.Crop then
+			local left = f.PlantedAt + f.Duration - now
+			if left > 0 then
+				f.Duration -= math.floor(left / 2)
+			end
+		end
 	end
+	S.Production.ApplyBoost(session)
+	FarmService.RenderFields(session)
+	S.Players.MarkDirty(session)
+end
+
+-- «Готово сейчас»: всё созревает и доделывается.
+function FarmService.FinishAll(session: any)
+	local now = os.time()
+	for _, f in session.Data.Fields do
+		if f.Crop then
+			f.PlantedAt = now - f.Duration
+		end
+	end
+	S.Production.FinishAll(session)
+	S.Animals.FinishAll(session)
+	FarmService.RenderFields(session)
+	S.Players.MarkDirty(session)
 end
 
 function FarmService.Setup(session: any)
-	FarmService.Refresh(session)
-	FarmService.RenderDecor(session)
+	syncEggBatches(session.Data)
+	FarmService.RotEggs(session)
+	FarmService.RenderAll(session)
 end
 
 function FarmService.Cleanup(session: any)
-	if not session.Plot then
+	local plot = session.Plot
+	if not plot then
 		return
 	end
-	local decor = session.Plot.Model:FindFirstChild("FarmDecor")
-	if decor then
-		decor:Destroy()
-	end
-	for _, bed in session.Plot.Beds do
-		local crops = bed:FindFirstChild("Crops")
-		if crops then
-			crops:Destroy()
+	plot.Dynamic:ClearAllChildren()
+	for i, field in plot.Fields do
+		local label = fieldLabel(field)
+		if label then
+			label.Text = ""
 		end
-		bed:SetAttribute("StageKey", nil)
-		bed:SetAttribute("State", nil)
-		local prompt = bed:FindFirstChild("GardenPrompt") :: ProximityPrompt?
-		if prompt then
-			prompt.Enabled = false
-		end
-		local gui = bed:FindFirstChild("Label") :: BillboardGui?
-		if gui then
-			gui.Enabled = false
-		end
+		field.Color = Color3.fromRGB(110, 74, 46)
+		local _ = i
 	end
-end
-
-function FarmService.OnGardenPrompt(session: any, index: number): (boolean, string?)
-	local state = bedState(session, index)
-	if state == "Ripe" then
-		return FarmService.Harvest(session, index)
-	end
-	return FarmService.Plant(session, index)
+	FarmService.ClearSign(plot)
 end
 
 function FarmService.Init(services: any)
 	S = services
 	local P = S.Players
-	P.RegisterAction("BuyUpgrade", function(session, payload): ...any
-		return FarmService.BuyUpgrade(session, payload)
-	end)
-	P.RegisterAction("Garden", function(session, payload): ...any
-		if type(payload) ~= "number" or payload < 1 or payload > MAX_BEDS or payload % 1 ~= 0 then
+	P.RegisterAction("Plant", function(session, payload): ...any
+		if type(payload) ~= "table" or type(payload.Crop) ~= "string" then
+			return false, "Некорректный запрос"
+		end
+		if payload.All then
+			return FarmService.PlantAll(session, payload.Crop, payload.Fertilize == true)
+		end
+		if type(payload.Index) ~= "number" then
 			return false, "Некорректная грядка"
 		end
-		return FarmService.OnGardenPrompt(session, payload)
+		return FarmService.Plant(session, math.floor(payload.Index), payload.Crop, payload.Fertilize == true)
+	end)
+	P.RegisterAction("Harvest", function(session, payload): ...any
+		if payload == "all" then
+			return FarmService.HarvestAll(session)
+		end
+		if type(payload) ~= "number" then
+			return false, "Некорректная грядка"
+		end
+		return FarmService.Harvest(session, math.floor(payload))
+	end)
+	P.RegisterAction("BuyField", function(session): ...any
+		return FarmService.BuyField(session)
+	end)
+	P.RegisterAction("Build", function(session, payload): ...any
+		if type(payload) ~= "table" then
+			return false, "Некорректный запрос"
+		end
+		return FarmService.Build(session, payload.Kind, payload.Id)
+	end)
+	P.RegisterAction("BuyDecor", function(session, payload): ...any
+		return FarmService.BuyDecor(session, payload)
+	end)
+	P.RegisterAction("UpgradeBarn", function(session): ...any
+		return FarmService.UpgradeBarn(session)
+	end)
+
+	P.RegisterPrompt("Field", true, function(session, prompt)
+		local index = prompt:GetAttribute("Index")
+		if type(index) ~= "number" then
+			return
+		end
+		local state = FarmService.FieldState(session, index)
+		if state == "Ripe" then
+			local ok, msg = FarmService.Harvest(session, index)
+			if not ok and msg then
+				P.Notify(session.Player, msg, "warn")
+			end
+		elseif state == "Empty" then
+			P.Fx(session.Player, "Open", { Name = "Plant", Arg = index })
+		elseif state == "Locked" then
+			P.Fx(session.Player, "Open", { Name = "Farm", Arg = "Fields" })
+		else
+			local _, f = FarmService.FieldState(session, index)
+			P.Notify(session.Player, string.format("%s созреет через %s", GameData.ItemLabel(f.Crop), GameData.FormatTime(f.PlantedAt + f.Duration - os.time())), "info")
+		end
+	end)
+	P.RegisterPrompt("Barn", true, function(session)
+		P.Fx(session.Player, "Open", { Name = "Barn" })
 	end)
 end
 
 function FarmService.Start()
-	-- Обновление таймеров грядок и переход «растёт → созрело».
 	task.spawn(function()
+		local t = 0
 		while true do
 			task.wait(1)
+			t += 1
 			for _, session in S.Players.All() do
 				if session.Plot then
-					for i = 1, FarmService.BedCount(session) do
-						local bed = session.Plot.Beds[i]
-						local state = bedState(session, i)
-						if state == "Growing" or bed:GetAttribute("State") ~= state then
-							local wasGrowing = bed:GetAttribute("State") == "Growing"
-							renderBed(session, i)
-							if wasGrowing and state == "Ripe" then
-								S.Players.Notify(session.Player, "Урожай на грядке созрел!", "success")
-								S.Players.MarkDirty(session)
-							end
+					for i = 1, #session.Plot.Fields do
+						local state = FarmService.FieldState(session, i)
+						if state == "Growing" or state == "Ripe" then
+							FarmService.RenderField(session, i)
 						end
+					end
+					if t % 5 == 0 then
+						FarmService.RenderBarn(session)
+					end
+					if t % 10 == 0 then
+						FarmService.RotEggs(session)
 					end
 				end
 			end

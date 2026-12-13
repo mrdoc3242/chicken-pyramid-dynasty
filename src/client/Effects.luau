@@ -1,6 +1,6 @@
 --!strict
--- Клиентские эффекты: «дыхание» куриц, радужные яйца, вспышки, конфетти, звуки,
--- серверные анонсы (глашатай, продажи) и системные сообщения в чат.
+-- Клиентские эффекты: «дыхание» животных, вспышки, конфетти, звуки,
+-- уведомления о сделках на рынке и системные сообщения в чат.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -10,6 +10,10 @@ local TextChatService = game:GetService("TextChatService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local GameData = require(ReplicatedStorage.Shared.GameData)
 local Theme = require(script.Parent.UI.Theme)
 
 local Effects = {}
@@ -134,18 +138,86 @@ local function miniGameHide()
 end
 
 function Effects.OnFx(kind: string, payload: any)
+	payload = payload or {}
 	if kind == "Upgrade" then
 		Theme.PlaySound("TierUp", 0.8)
-		flash(Theme.Colors.Purple, 0.3)
-		if payload and payload.Kind == "Farm" then
-			coinBurst(tostring(payload.Name) .. "!")
-			confetti(15)
-		else
-			coinBurst("Крепкая курица!")
+		flash(Theme.Colors.Purple, 0.25)
+		coinBurst(tostring(payload.Name or "Улучшение") .. "!")
+		confetti(15)
+	elseif kind == "LevelUp" then
+		Theme.PlaySound("TierUp", 1)
+		flash(Theme.Colors.Gold, 0.35)
+		confetti(40)
+		local unlocks = payload.Unlocks or {}
+		local text = string.format("Подарок: +%d 💰", payload.Coins or 0)
+		if #unlocks > 0 then
+			text ..= " · Открыто: " .. table.concat(unlocks, ", ")
 		end
+		Hud.Banner(string.format("⭐ Уровень %d!", payload.Level or 0), text, { Duration = 7 })
 	elseif kind == "Coins" then
 		Theme.PlaySound("Collect", 0.4)
-		coinBurst(string.format("+%d 🪙", payload and payload.Amount or 0))
+		coinBurst(string.format("+%d 💰", payload.Amount or 0))
+	elseif kind == "Harvest" then
+		Theme.PlaySound("Collect", 0.5)
+		coinBurst(string.format("+%s", GameData.ItemLabel(payload.Item or "", payload.Count)))
+	elseif kind == "Collect" then
+		Theme.PlaySound("Collect", 0.6)
+		if payload.Items then
+			coinBurst("+ " .. GameData.FormatItems(payload.Items))
+		end
+	elseif kind == "Feed" then
+		Theme.PlaySound("Collect", 0.4)
+		Hud.Toast(string.format("Накормлено: %d", payload.Count or 0), "success")
+	elseif kind == "Wash" then
+		Theme.PlaySound("Collect", 0.4)
+		Hud.Toast(string.format("Чистые и довольные: %d", payload.Count or 0), "success")
+	elseif kind == "BarnFull" then
+		Hud.Banner("Амбар полон!", "Продайте лишнее в лавке, отдайте в заказы или расширьте амбар.", {
+			Duration = 6,
+			ButtonText = "Открыть амбар",
+			OnButton = function()
+				App.Open("Barn")
+			end,
+		})
+	elseif kind == "NeedFeed" then
+		Hud.Banner("Нет корма", string.format("Нужен %s. Сделайте его на кормовом заводе.", GameData.ItemLabel(payload.Item or "")), {
+			Duration = 6,
+			ButtonText = "Кормовой завод",
+			OnButton = function()
+				App.Open("Building", "FeedMill")
+			end,
+		})
+	elseif kind == "NewAnimal" then
+		Theme.PlaySound("Hatch", 0.9)
+		confetti(if payload.Rare then 40 else 15)
+		local def = (Config.Animals :: any)[payload.Type]
+		Hud.Banner(if payload.Rare then "✨ Редкое животное!" else "Новое животное!", string.format("%s %s по имени %s теперь живёт на ферме.", def and def.Icon or "🐾", def and def.Name or "", tostring(payload.Name)), { Duration = 5 })
+	elseif kind == "AnimalGone" then
+		flash(Color3.fromRGB(120, 40, 40), 0.4)
+		local def = (Config.Animals :: any)[payload.Type]
+		Hud.Banner("Животное погибло от голода", string.format("%s (%s) слишком долго было без корма. Кормите животных вовремя!", tostring(payload.Name), def and def.Name or ""), { Duration = 7 })
+	elseif kind == "AnimalReady" then
+		Theme.PlaySound("Collect", 0.3)
+	elseif kind == "OrderDone" then
+		Theme.PlaySound("Sale", 0.8)
+		confetti(20)
+		coinBurst(string.format("+%d 💰  +%d ⭐", payload.Coins or 0, payload.Xp or 0))
+		Hud.Toast(string.format("%s доволен заказом!", tostring(payload.Customer)), "success")
+	elseif kind == "Sale" then
+		Theme.PlaySound("Sale", 0.8)
+		coinBurst(string.format("+%d 💰", payload.Price or 0))
+		Hud.Toast(string.format("%s купил(а) %s ×%d", tostring(payload.Buyer), GameData.ItemLabel(payload.Item or ""), payload.Qty or 1), "success")
+	elseif kind == "Painted" then
+		Theme.PlaySound("TierUp", 0.6)
+		confetti(15)
+		Hud.Toast("Яйцо расписано и стоит в галерее фермы!", "success")
+	elseif kind == "Liked" then
+		Theme.PlaySound("Collect", 0.6)
+		Hud.Toast(string.format("❤ %s оценил(а) вашу ферму!", tostring(payload.Name)), "gold")
+	elseif kind == "Boost" then
+		Theme.PlaySound("TierUp", 0.8)
+		flash(Theme.Colors.Purple, 0.3)
+		coinBurst("⚡ Ускоритель ×2!")
 	elseif kind == "MiniGameStart" then
 		Theme.PlaySound("Hatch", 0.7)
 		miniGameShow(payload.EndsAt, payload.Total)
@@ -159,49 +231,14 @@ function Effects.OnFx(kind: string, payload: any)
 			confetti(30)
 		end
 		Hud.Banner("Цыплята пойманы!", string.format("Поймано %d из %d · +%d монет", payload.Caught, payload.Total, payload.Coins), { Duration = 5 })
-	elseif kind == "Sale" then
-		Theme.PlaySound("Sale", 0.8)
-		coinBurst(string.format("+R$ %d", payload and payload.Price or 0))
-		confetti(25)
-	elseif kind == "EggCollected" then
-		Theme.PlaySound("Collect", 0.5)
-	elseif kind == "Hatch" then
-		Theme.PlaySound("Hatch", 0.9)
-		confetti(20)
-	elseif kind == "ChickenGone" then
-		local starved = payload and payload.Reason == "Starved"
-		flash(starved and Color3.fromRGB(120, 40, 40) or Color3.fromRGB(255, 240, 200), 0.4)
-		local title = starved and "Курица погибла от голода" or "Курица ушла на покой"
-		local text = if starved
-			then string.format("%s слишком долго оставалась без корма. Кормите кур вовремя!", tostring(payload and payload.Name))
-			else string.format("%s снесла %d яиц. Вылупите новую курицу из яйца!", tostring(payload and payload.Name), payload and payload.Eggs or 0)
-		Hud.Banner(title, text, {
-			Duration = 7,
-			ButtonText = "Открыть рюкзак",
-			OnButton = function()
-				App.Open("Inventory")
-			end,
-		})
 	end
 end
 
 function Effects.OnGlobal(kind: string, payload: any)
 	local me = Players.LocalPlayer
-	if kind == "Shout" then
-		Theme.PlaySound("Sale", 1)
-		local isMe = payload.UserId == me.UserId
-		Hud.Banner("📣 Глашатай", string.format("%s приглашает всех к своему прилавку!", payload.Name), {
-			Duration = 12,
-			Color = Color3.fromRGB(90, 30, 80),
-			ButtonText = (not isMe) and "Телепорт к прилавку" or nil,
-			OnButton = (not isMe) and function()
-				App.Action("TeleportToBooth", payload.UserId)
-			end or nil,
-		})
-		Effects.ChatMessage(string.format("[Глашатай] %s приглашает к своему прилавку!", payload.Name), Color3.fromRGB(255, 120, 220))
-	elseif kind == "Sale" then
+	if kind == "Trade" then
 		if payload.Buyer ~= me.DisplayName and payload.Seller ~= me.DisplayName then
-			Hud.Toast(string.format("%s купил(а) яйцо у %s", payload.Buyer, payload.Seller), "info")
+			Hud.Toast(string.format("%s купил(а) %s у %s", payload.Buyer, GameData.ItemLabel(payload.Item, payload.Qty), payload.Seller), "info")
 		end
 	end
 end

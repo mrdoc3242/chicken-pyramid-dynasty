@@ -87,7 +87,8 @@ function Theme.List(parent: Instance, padding: number?, horizontal: boolean?, al
 		Padding = UDim.new(0, padding or 6),
 		FillDirection = horizontal and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical,
 		HorizontalAlignment = align or Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
+		-- Сверху вниз: при Center длинный список в прокрутке уезжал вверх и обрезался.
+		VerticalAlignment = if horizontal then Enum.VerticalAlignment.Center else Enum.VerticalAlignment.Top,
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = parent,
 	})
@@ -615,7 +616,14 @@ function Theme.Window(parent: Instance, name: string, title: string, size: Vecto
 		if avail.X < 50 or avail.Y < 50 then
 			return
 		end
-		frame.Size = UDim2.fromOffset(math.min(size.X, avail.X - 16), math.min(size.Y, avail.Y - 12))
+		-- Окно не залезает на верхнюю панель (сверху ~80 px) и, если хватает ширины, на меню слева.
+		local top = if avail.Y > 420 then 80 else 8
+		local side = if avail.X >= size.X + 440 then 220 else 8
+		local w = math.min(size.X, avail.X - side * 2)
+		local bottom = 24
+		local h = math.min(size.Y, avail.Y - top - bottom)
+		frame.Size = UDim2.fromOffset(w, h)
+		frame.Position = UDim2.new(0.5, 0, 0.5, (top - bottom) / 2)
 	end
 	if parent:IsA("GuiObject") then
 		parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
@@ -670,7 +678,7 @@ function Theme.Window(parent: Instance, name: string, title: string, size: Vecto
 
 	local closeButton = Theme.Button({
 		Name = "Close",
-		Text = "✕",
+		Text = "X",
 		Color = Theme.Colors.Red,
 		Size = UDim2.fromOffset(40, 40),
 		Position = UDim2.new(1, -50, 0, 8),

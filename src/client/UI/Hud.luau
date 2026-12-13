@@ -1,5 +1,5 @@
 --!strict
--- HUD: верхняя панель (курица, таймер яйца, корм, продажи) с подсказками, меню слева
+-- HUD: верхняя панель (уровень, монеты, амбар, животные, ускоритель) с подсказками, меню слева
 -- (крупные кнопки-иконки), карточка «Что дальше?», уведомления и баннеры.
 
 local Players = game:GetService("Players")
@@ -87,50 +87,51 @@ local function buildTopBar()
 		Name = "TopBar",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(980, 56),
+		Size = UDim2.fromOffset(1000, 56),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
 	Theme.List(topBar, 8, true)
 
-	local f1, c1, v1 = chip(topBar, "Chicken", 1, 200, "🐔", C.Gold, function()
+	local f1, c1, v1, b1 = chip(topBar, "Level", 1, 220, "⭐", C.Gold, function()
 		local s = App.State
-		local eggs = s and s.BaseEggs or Config.Chicken.BaseEggs
-		local starve = s and s.StarveTime or Config.Chicken.StarveTime
-		return string.format("<b>Куры</b>\nКурица вылупляется из яйца и сносит максимум %d яйца (%d с улучшением «Крепкая курица»), потом уходит на покой. Если не кормить её %s, она погибнет. Больше гнёзд — больше кур одновременно (Ферма).", eggs, eggs + Config.Chicken.ExtraEggs, GameData.FormatDuration(starve))
+		if not s then
+			return ""
+		end
+		return string.format("<b>Уровень фермы %d</b>\nОпыт: %d из %d.\nОпыт дают урожай, продукция, заказы и лайки гостей. Новые уровни открывают культуры, животных и постройки.", s.Level, s.Xp, s.XpNeed)
 	end)
-	c1.Text = "КУРЫ"
-	chips.Chicken = { Frame = f1, Value = v1 }
+	c1.Text = "УРОВЕНЬ"
+	local barBg = Theme.New("Frame", { Size = UDim2.new(1, -66, 0, 6), Position = UDim2.new(0, 54, 1, -10), BackgroundColor3 = Color3.fromRGB(16, 13, 24), ZIndex = 2, Parent = f1 })
+	Theme.Corner(barBg, 3)
+	local bar = Theme.New("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.Gold, ZIndex = 3, Parent = barBg })
+	Theme.Corner(bar, 3)
+	chips.Level = { Frame = f1, Value = v1, Badge = b1, Bar = bar }
 
-	local f2, c2, v2, b2 = chip(topBar, "Timer", 2, 230, "⏳", C.Teal, function()
+	local f2, c2, v2 = chip(topBar, "Coins", 2, 170, "💰", Color3.fromRGB(240, 200, 60), function()
+		return "<b>Монеты</b>\nИгровая валюта фермы: заказы, продажи в лавке, задания и мини-игра. Тратятся на постройки, животных, грядки и украшения."
+	end)
+	c2.Text = "МОНЕТЫ"
+	chips.Coins = { Frame = f2, Value = v2 }
+
+	local f3, c3, v3 = chip(topBar, "Barn", 3, 170, "🏚", C.GoldDark, function()
 		local s = App.State
-		local interval = s and s.LayInterval or Config.Chicken.LayInterval
-		return string.format("<b>Следующее яйцо</b>\nКурица сносит 1 яйцо в %s, но таймер идёт, только пока она <font color=\"#FFB050\">сыта</font> и <font color=\"#7FD0FF\">чистая</font>. После каждого яйца её снова нужно покормить и помыть.", GameData.FormatDuration(interval))
+		return string.format("<b>Амбар</b>\nСюда попадает урожай и продукция. Места: %d из %d. Расширяйте амбар за монеты.\nУдобрение: 🌱 %d.", s and s.BarnUsed or 0, s and s.BarnCap or 0, s and s.Fertilizer or 0)
 	end)
-	c2.Text = "СЛЕДУЮЩЕЕ ЯЙЦО"
-	chips.Timer = { Frame = f2, Value = v2, Badge = b2 }
+	c3.Text = "АМБАР"
+	chips.Barn = { Frame = f3, Value = v3 }
 
-	local f3, c3, v3 = chip(topBar, "Feed", 3, 150, "🌾", C.GoldDark, function()
-		return "<b>Корм</b>\nОдна порция — на одно яйцо. Корм продаётся в Магазине. Кормушка стоит рядом с гнездом."
+	local f4, c4, v4, b4 = chip(topBar, "Animals", 4, 250, "🐔", C.Teal, function()
+		return string.format("<b>Животные</b>\nЖивотные дают продукцию, только пока они сыты и чисты. Если не кормить животное %s, оно погибнет. Корм делают на кормовом заводе.", GameData.FormatDuration(App.State and App.State.StarveTime or Config.AnimalStarveTime))
 	end)
-	c3.Text = "КОРМ"
-	chips.Feed = { Frame = f3, Value = v3 }
+	c4.Text = "ЖИВОТНЫЕ"
+	chips.Animals = { Frame = f4, Value = v4, Badge = b4 }
 
-	local f4, c4, v4 = chip(topBar, "Robux", 4, 190, "💰", C.Green, function()
-		local s = App.State
-		local total = s and s.TotalRobuxEarned or 0
-		local fee = s and s.PlatformFee or Config.PlatformFee
-		return string.format("<b>Продажи яиц</b>\nСумма до комиссии Roblox: R$ %s.\nПосле комиссии %d%% ≈ R$ %s. Robux приходят в Pending по правилам Roblox. Продажи не гарантированы.", GameData.FormatNumber(total), math.floor(fee * 100), GameData.FormatNumber(total * (1 - fee)))
+	local f5, c5, v5 = chip(topBar, "Boost", 5, 150, "⚡", C.Purple, function()
+		return "<b>Ускоритель ×2</b>\nВсё растёт и производится вдвое быстрее, пока он действует."
 	end)
-	c4.Text = "ПРОДАЖИ (ДО КОМИССИИ)"
-	chips.Robux = { Frame = f4, Value = v4 }
-
-	local f5, c5, v5 = chip(topBar, "Coins", 5, 170, "🪙", Color3.fromRGB(240, 200, 60), function()
-		local s = App.State
-		return string.format("<b>Монеты фермы</b>\nИгровая валюта: награды за вход, задания, урожай и мини-игру. Тратятся на улучшения фермы.\nУдобрение: %d.", s and s.Fertilizer or 0)
-	end)
-	c5.Text = "МОНЕТЫ"
-	chips.Coins = { Frame = f5, Value = v5 }
+	c5.Text = "УСКОРИТЕЛЬ"
+	f5.Visible = false
+	chips.Boost = { Frame = f5, Value = v5 }
 end
 
 -- ---------------------------------------------------------------------
@@ -158,7 +159,7 @@ local function menuButton(name: string, icon: string, label: string, color: Colo
 		Name = name,
 		Text = "",
 		AutoButtonColor = false,
-		Size = UDim2.fromOffset(80, 80),
+		Size = UDim2.fromOffset(64, 64),
 		BackgroundColor3 = color,
 		LayoutOrder = order,
 		Parent = menu,
@@ -169,8 +170,8 @@ local function menuButton(name: string, icon: string, label: string, color: Colo
 	Theme.Label({
 		Name = "Glyph",
 		Text = icon,
-		Size = UDim2.new(1, -18, 0, 38),
-		Position = UDim2.fromOffset(9, 7),
+		Size = UDim2.new(1, -24, 0, 28),
+		Position = UDim2.fromOffset(12, 5),
 		ZIndex = 2,
 		Parent = button,
 	})
@@ -178,9 +179,9 @@ local function menuButton(name: string, icon: string, label: string, color: Colo
 		Name = "Caption",
 		Text = label,
 		Font = Theme.FontBlack,
-		Size = UDim2.new(1, -6, 0, 20),
-		Position = UDim2.new(0, 3, 1, -26),
-		MaxTextSize = 14,
+		Size = UDim2.new(1, -4, 0, 16),
+		Position = UDim2.new(0, 2, 1, -21),
+		MaxTextSize = 12,
 		ZIndex = 2,
 		Parent = button,
 	})
@@ -212,40 +213,45 @@ end
 local function buildMenu()
 	menu = Theme.New("Frame", {
 		Name = "Menu",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 10, 0.5, 0),
-		Size = UDim2.fromOffset(170, 450),
+		-- Сверху слева под панелью: внизу слева на телефонах джойстик,
+		-- а окно чата на ПК перенесено вниз (Main.client).
+		AnchorPoint = Vector2.new(0, 0),
+		Position = UDim2.new(0, 10, 0, 72),
+		Size = UDim2.fromOffset(204, 274),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
 	Theme.New("UIGridLayout", {
-		CellSize = UDim2.fromOffset(80, 80),
-		CellPadding = UDim2.fromOffset(10, 10),
+		CellSize = UDim2.fromOffset(64, 64),
+		CellPadding = UDim2.fromOffset(6, 6),
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Top,
 		Parent = menu,
 	})
 
-	menuButton("Inventory", "🥚", "Яйца", Color3.fromRGB(255, 190, 70), 1, "<b>Рюкзак</b>\nВсе собранные и купленные яйца.", function()
-		App.Open("Inventory")
+	menuButton("Barn", "🏚", "Амбар", Color3.fromRGB(205, 140, 60), 1, "<b>Амбар</b>\nУрожай, продукция, яйца и роспись яиц.", function()
+		App.Open("Barn")
 	end)
-	menuButton("Booth", "🏪", "Прилавок", Color3.fromRGB(240, 110, 80), 2, "<b>Мой прилавок</b>\nВыставьте яйца на продажу через свой Gamepass или футболку.", function()
-		App.Open("Booth")
+	menuButton("Orders", "📋", "Заказы", Color3.fromRGB(240, 110, 80), 2, "<b>Доска заказов</b>\nОтправляйте товары покупателям за монеты и опыт.", function()
+		App.Open("Orders")
 	end)
-	menuButton("Chicken", "🐔", "Курица", Color3.fromRGB(150, 100, 255), 3, "<b>Моя курица</b>\nСостояние курицы, корм, мытьё и таймер яйца.", function()
-		App.Open("Chicken")
-	end)
-	menuButton("Shop", "✨", "Магазин", Color3.fromRGB(60, 180, 230), 4, "<b>Магазин</b>\nЯйцо, корм, улучшение курицы и VIP-место на рынке.", function()
-		App.Open("Shop")
-	end)
-	menuButton("Farm", "🌻", "Ферма", Color3.fromRGB(120, 190, 70), 5, "<b>Ферма</b>\nГнёзда, грядки, украшения и мини-игра за монеты.", function()
+	menuButton("Farm", "🌻", "Ферма", Color3.fromRGB(120, 190, 70), 3, "<b>Ферма</b>\nГрядки, загоны, постройки, украшения и мини-игра.", function()
 		App.Open("Farm")
+	end)
+	menuButton("Stall", "🏪", "Лавка", Color3.fromRGB(230, 90, 130), 4, "<b>Лавка и рынок</b>\nПродавайте товары соседям за монеты и покупайте у них.", function()
+		App.Open("Stall")
+	end)
+	menuButton("Shop", "✨", "Магазин", Color3.fromRGB(60, 180, 230), 5, "<b>Магазин</b>\nУскорители, редкие животные, украшения и пропуска.", function()
+		App.Open("Shop")
 	end)
 	menuButton("Rewards", "🎁", "Награды", Color3.fromRGB(255, 150, 60), 6, "<b>Награды</b>\nЕжедневный подарок и задания дня.", function()
 		App.Open("Rewards")
 	end)
-	menuButton("Invite", "💌", "Друзья", Color3.fromRGB(255, 120, 170), 7, "<b>Пригласить друга</b>\nПозовите друзей на ферму.", invite)
-	menuButton("Home", "🏠", "Домой", Color3.fromRGB(110, 190, 110), 8, "<b>Домой</b>\nТелепорт на ваш участок.", function()
+	menuButton("Social", "🏆", "Рейтинг", Color3.fromRGB(150, 100, 255), 7, "<b>Соседи и рейтинг</b>\nХодите в гости, ставьте лайки, смотрите лучших фермеров.", function()
+		App.Open("Social")
+	end)
+	menuButton("Invite", "💌", "Друзья", Color3.fromRGB(255, 120, 170), 8, "<b>Пригласить друга</b>\nПозовите друзей на ферму.", invite)
+	menuButton("Home", "🏠", "Домой", Color3.fromRGB(110, 190, 110), 9, "<b>Домой</b>\nТелепорт на ваш участок.", function()
 		App.Action("TeleportHome")
 	end)
 	local musicButton: TextButton
@@ -258,7 +264,7 @@ local function buildMenu()
 			end
 		end
 	end)
-	menuButton("Help", "❓", "Помощь", Color3.fromRGB(120, 120, 150), 9, "<b>Помощь</b>\nЗапустить обучение заново.", function()
+	menuButton("Help", "❓", "Помощь", Color3.fromRGB(120, 120, 150), 11, "<b>Помощь</b>\nЗапустить обучение заново.", function()
 		if App.StartTutorial then
 			App.StartTutorial(true)
 		end
@@ -295,7 +301,7 @@ local function buildGoal()
 		ZIndex = 2,
 		Parent = goalCard,
 	})
-	goalIcon = Theme.IconBadge(goalCard, "🥚", 42, C.PanelLight, { Position = UDim2.fromOffset(10, 32), ZIndex = 2 })
+	goalIcon = Theme.IconBadge(goalCard, "🌾", 42, C.PanelLight, { Position = UDim2.fromOffset(10, 32), ZIndex = 2 })
 	goalTitle = Theme.Label({
 		Text = "",
 		Font = Theme.FontBold,
@@ -336,67 +342,132 @@ local function setGoal(icon: string, color: Color3, title: string, text: string,
 	(goalIcon:FindFirstChild("Glyph") :: TextLabel).Text = icon
 	goalIcon.BackgroundColor3 = color
 	goalTitle.Text = title
-	goalText.Text = text .. (action and "  <font color=\"#FFC846\">▸</font>" or "")
+	goalText.Text = text .. (action and "  <font color=\"#FFC846\">›</font>" or "")
 	goalAction = action
 end
 
-local function countListings(state: any): number
+type AnimalInfo = { Hungry: number, Dirty: number, Ready: number, StarveAt: number?, ReadyAt: number?, Total: number, HungryPen: string?, ReadyPen: string?, DirtyPen: string? }
+
+local function animalInfo(state: any): AnimalInfo
+	local info: AnimalInfo = { Hungry = 0, Dirty = 0, Ready = 0, Total = 0 }
+	for _, penId in Config.PenOrder do
+		for _, a in state.Pens[penId] or {} do
+			info.Total += 1
+			if a.Ready then
+				info.Ready += 1
+				info.ReadyPen = info.ReadyPen or penId
+			end
+			if not a.Fed then
+				info.Hungry += 1
+				info.HungryPen = info.HungryPen or penId
+				if (a.StarveAt or 0) > 0 then
+					info.StarveAt = math.min(info.StarveAt or math.huge, a.StarveAt)
+				end
+			elseif not a.Clean then
+				info.Dirty += 1
+				info.DirtyPen = info.DirtyPen or penId
+			elseif not a.Ready and (a.ReadyAt or 0) > 0 then
+				info.ReadyAt = math.min(info.ReadyAt or math.huge, a.ReadyAt)
+			end
+		end
+	end
+	return info
+end
+
+local function hasAll(state: any, items: { [string]: number }): boolean
+	for id, n in items do
+		if (state.Items[id] or 0) < n then
+			return false
+		end
+	end
+	return true
+end
+
+local function readyOrders(state: any): number
 	local n = 0
-	for _ in state.Listings do
-		n += 1
+	for _, o in state.Orders do
+		if o.NextAt == 0 and hasAll(state, o.Items) then
+			n += 1
+		end
 	end
 	return n
 end
 
-local function goHome()
-	App.Action("TeleportHome")
+local function fieldCounts(state: any): (number, number)
+	local ripe, empty = 0, 0
+	for _, f in state.Fields do
+		if f.State == "Ripe" then
+			ripe += 1
+		elseif f.State == "Empty" then
+			empty += 1
+		end
+	end
+	return ripe, empty
 end
 
 local function refreshGoal(state: any)
-	local listed: { [string]: boolean } = {}
-	for _, listing in state.Listings do
-		listed[listing.EggId] = true
-	end
-	local free = 0
-	for _, egg in state.Inventory do
-		if not listed[egg.EggId] then
-			free += 1
-		end
-	end
-	local listings = countListings(state)
-	local chickens = state.Chickens or {}
-	local hungry, dirty = false, false
-	for _, c in chickens do
-		hungry = hungry or not c.Fed
-		dirty = dirty or not c.Clean
-	end
+	local a = animalInfo(state)
+	local ripe, empty = fieldCounts(state)
 	local rewards = state.Rewards
 	local questReady = false
 	if rewards then
 		for _, q in rewards.Quests do
-			if not q.Claimed and q.Progress >= q.Goal then
-				questReady = true
+			questReady = questReady or (not q.Claimed and q.Progress >= q.Goal)
+		end
+	end
+	local readyBuilding: string? = nil
+	local idleBuilding: string? = nil
+	for _, id in Config.BuildingOrder do
+		local b = state.Buildings[id]
+		if b then
+			if #b.Ready > 0 then
+				readyBuilding = readyBuilding or id
+			elseif #b.Queue == 0 then
+				idleBuilding = idleBuilding or id
 			end
 		end
 	end
-	local rotSoon = 0
-	local now = Workspace:GetServerTimeNow()
-	for _, egg in state.Inventory do
-		if (egg.RotAt or 0) > 0 and egg.RotAt - now < 6 * 3600 then
-			rotSoon += 1
+	local nextBuild: any = nil
+	for _, id in Config.PenOrder do
+		local def = (Config.Pens :: any)[id]
+		if not state.Pens[id] and state.Level >= def.Level and state.Coins >= def.Cost then
+			nextBuild = nextBuild or { Kind = "Pen", Id = id, Def = def }
 		end
 	end
+	for _, id in Config.BuildingOrder do
+		local def = (Config.Buildings :: any)[id]
+		if not state.Buildings[id] and state.Level >= def.Level and state.Coins >= def.Cost then
+			nextBuild = nextBuild or { Kind = "Building", Id = id, Def = def }
+		end
+	end
+	local penFeed = function(penId: string): string
+		local def = (Config.Pens :: any)[penId]
+		return (Config.Animals :: any)[def.Animal].Feed
+	end
 
-	if (state.NestCount or 0) > 0 then
-		setGoal("🥚", C.GoldDark, string.format("Соберите яйца (%d)", state.NestCount), "Подойдите к гнезду и нажмите E.", goHome)
-	elseif hungry and (state.Feed or 0) <= 0 then
-		setGoal("🌾", C.Hot, "Купите корм", "Голодная курица не несётся, а через 12 ч без еды погибнет.", function()
-			App.Open("Shop")
+	if a.Hungry > 0 and a.HungryPen and (state.Items[penFeed(a.HungryPen)] or 0) > 0 then
+		local pen = a.HungryPen
+		setGoal("🍽", C.Hot, string.format("Покормите животных (%d)", a.Hungry), "Голодные животные не работают, а через 12 ч без еды погибают.", function()
+			App.Open("Pen", pen)
 		end)
-	elseif hungry then
-		setGoal("🌾", C.GoldDark, "Покормите кур", "Подойдите к кормушке у гнезда.", goHome)
-	elseif dirty then
-		setGoal("🧼", Color3.fromRGB(80, 160, 230), "Помойте кур", "Мойка у гнезда, это бесплатно.", goHome)
+	elseif a.Hungry > 0 and state.Buildings.FeedMill then
+		setGoal("🌾", C.Hot, "Сделайте корм", "Корма нет. Сделайте его на кормовом заводе из пшеницы и кукурузы.", function()
+			App.Open("Building", "FeedMill")
+		end)
+	elseif a.Ready > 0 and a.ReadyPen then
+		local pen = a.ReadyPen
+		setGoal("🥚", C.Green, string.format("Соберите продукцию (%d)", a.Ready), "Животные кое-что для вас приготовили!", function()
+			App.Open("Pen", pen)
+		end)
+	elseif ripe > 0 then
+		setGoal("🌾", C.Green, string.format("Соберите урожай (%d)", ripe), "Нажмите, чтобы собрать всё созревшее.", function()
+			App.Action("Harvest", "all")
+		end)
+	elseif readyBuilding then
+		local id = readyBuilding
+		setGoal("📦", C.Green, "Заберите товары", (Config.Buildings :: any)[id].Name .. ": продукция готова.", function()
+			App.Open("Building", id)
+		end)
 	elseif rewards and rewards.DailyCanClaim then
 		setGoal("🎁", Color3.fromRGB(255, 150, 60), "Подарок дня", "Заберите ежедневную награду.", function()
 			App.Open("Rewards")
@@ -405,28 +476,36 @@ local function refreshGoal(state: any)
 		setGoal("📜", Color3.fromRGB(255, 150, 60), "Задание выполнено", "Заберите монеты за задание.", function()
 			App.Open("Rewards")
 		end)
-	elseif #chickens == 0 and free > 0 then
-		setGoal("🐣", C.Green, "Вылупите курицу", "Яйцо ждёт в рюкзаке. Нажмите «Вылупить».", function()
-			App.Open("Inventory")
+	elseif readyOrders(state) > 0 then
+		setGoal("🚚", C.Green, "Отправьте заказ", "Для заказа всё готово — получите монеты и опыт.", function()
+			App.Open("Orders")
 		end)
-	elseif #chickens == 0 then
-		setGoal("🛒", Color3.fromRGB(60, 180, 230), "Нужно яйцо", "Купите яйцо на рынке у игроков или в Магазине.", function()
-			App.Open("Shop")
+	elseif a.Dirty > 0 and a.DirtyPen then
+		local pen = a.DirtyPen
+		setGoal("🧼", Color3.fromRGB(80, 160, 230), "Помойте животных", "Грязные животные не работают. Мыть — бесплатно.", function()
+			App.Open("Pen", pen)
 		end)
-	elseif rotSoon > 0 then
-		setGoal("⏰", C.Hot, string.format("Яйца портятся (%d)", rotSoon), "Продайте, вылупите или подождите удобрения.", function()
-			App.Open("Inventory")
+	elseif empty > 0 then
+		setGoal("🌱", C.Green, string.format("Посадите грядки (%d)", empty), "Пустые грядки ждут семян.", function()
+			App.Open("Plant")
 		end)
-	elseif free > 0 and listings < state.BoothSlots then
-		setGoal("🏪", Color3.fromRGB(240, 110, 80), "Выставьте яйцо", string.format("Свободных яиц: %d. Цена — %d R$.", free, state.EggPrice), function()
-			App.Open("Booth")
+	elseif state.BarnUsed >= state.BarnCap * 0.9 then
+		setGoal("🏚", C.Hot, "Амбар почти полон", "Продайте лишнее в лавке или расширьте амбар.", function()
+			App.Open("Barn")
 		end)
-	elseif (state.Fertilizer or 0) > 0 then
-		setGoal("🌱", C.Green, "Посадите грядку", "Удобрение есть — посадите урожай на ферме.", goHome)
+	elseif nextBuild then
+		local nb = nextBuild
+		setGoal(nb.Def.Icon, C.Gold, "Постройте: " .. nb.Def.Name, string.format("Хватает монет (%d 💰).", nb.Def.Cost), function()
+			App.Open("Build", { Kind = nb.Kind, Id = nb.Id })
+		end)
+	elseif idleBuilding then
+		local id = idleBuilding
+		setGoal((Config.Buildings :: any)[id].Icon, C.PanelLight, "Запустите производство", (Config.Buildings :: any)[id].Name .. " простаивает.", function()
+			App.Open("Building", id)
+		end)
 	else
-		local c = chickens[1]
-		setGoal("🐔", C.PanelLight, string.format("%s несётся", c.Name), string.format("Яйцо %d из %d скоро будет в гнезде.", c.EggsLaid + 1, c.MaxEggs), function()
-			App.Open("Chicken")
+		setGoal("📋", C.PanelLight, "Выполняйте заказы", "Заказы дают монеты и опыт для новых уровней.", function()
+			App.Open("Orders")
 		end)
 	end
 end
@@ -435,28 +514,17 @@ end
 -- Обновление
 -- ---------------------------------------------------------------------
 local function refreshStatic(state: any)
-	local chickens = state.Chickens or {}
-	if #chickens == 1 then
-		local c = chickens[1]
-		chips.Chicken.Value.Text = string.format("%s · %d/%d", c.Name, c.EggsLaid, c.MaxEggs)
-	elseif #chickens > 1 then
-		chips.Chicken.Value.Text = string.format("%d из %d гнёзд", #chickens, state.NestSlots or 1)
-	else
-		chips.Chicken.Value.Text = "Нет курицы"
-	end
-	chips.Feed.Value.Text = string.format("%d порц.", state.Feed or 0)
-	chips.Feed.Value.TextColor3 = (state.Feed or 0) > 0 and C.Text or C.Hot
-	chips.Robux.Value.Text = "R$ " .. GameData.FormatNumber(state.TotalRobuxEarned)
+	chips.Level.Value.Text = string.format("Ур. %d", state.Level)
+	chips.Level.Bar.Size = UDim2.fromScale(math.clamp(state.Xp / math.max(1, state.XpNeed), 0, 1), 1)
 	chips.Coins.Value.Text = GameData.FormatNumber(state.Coins or 0)
-	local count = #state.Inventory
-	badges.Inventory.Visible = count > 0
-	badges.Inventory.Text = tostring(count)
-	local needsCare = false
-	for _, c in chickens do
-		needsCare = needsCare or not c.Fed or not c.Clean
-	end
-	badges.Chicken.Visible = needsCare
-	badges.Chicken.Text = "!"
+	chips.Barn.Value.Text = string.format("%d/%d", state.BarnUsed, state.BarnCap)
+	chips.Barn.Value.TextColor3 = if state.BarnUsed >= state.BarnCap then C.Hot else C.Text
+
+	local orders = readyOrders(state)
+	badges.Orders.Visible = orders > 0
+	badges.Orders.Text = tostring(orders)
+	badges.Barn.Visible = state.BarnUsed >= state.BarnCap
+	badges.Barn.Text = "!"
 	local rewards = state.Rewards
 	local rewardCount = 0
 	if rewards then
@@ -469,14 +537,11 @@ local function refreshStatic(state: any)
 	end
 	badges.Rewards.Visible = rewardCount > 0
 	badges.Rewards.Text = tostring(rewardCount)
-	local ripe = 0
-	for _, bed in state.Beds or {} do
-		if bed.State == "Ripe" then
-			ripe += 1
-		end
-	end
-	badges.Farm.Visible = ripe > 0
-	badges.Farm.Text = tostring(ripe)
+	local a = animalInfo(state)
+	local ripe = fieldCounts(state)
+	local farmCount = ripe + a.Ready
+	badges.Farm.Visible = farmCount > 0
+	badges.Farm.Text = tostring(farmCount)
 	refreshGoal(state)
 end
 
@@ -485,53 +550,44 @@ local function tick()
 	if not state then
 		return
 	end
-	local timer = chips.Timer
-	local glyph = timer.Badge:FindFirstChild("Glyph") :: TextLabel
-	local chickens = state.Chickens or {}
 	local now = Workspace:GetServerTimeNow()
-	local soonest: number? = nil
-	local starveAt: number? = nil
-	local needFeed, needWash = false, false
-	for _, c in chickens do
-		if c.Fed and c.Clean and (c.ReadyAt or 0) > 0 then
-			soonest = math.min(soonest or math.huge, c.ReadyAt)
+	local chipA = chips.Animals
+	local glyph = chipA.Badge:FindFirstChild("Glyph") :: TextLabel
+	local a = animalInfo(state)
+	if a.Total == 0 then
+		chipA.Value.Text = "Нет животных"
+		chipA.Value.TextColor3 = C.Muted
+		chipA.Badge.BackgroundColor3 = C.PanelLight
+		glyph.Text = "🐔"
+	elseif a.Hungry > 0 then
+		local text = string.format("Голодны: %d", a.Hungry)
+		if a.StarveAt then
+			text ..= " · ☠ " .. GameData.FormatTime(a.StarveAt - now)
 		end
-		if not c.Fed then
-			needFeed = true
-			if (c.StarveAt or 0) > 0 then
-				starveAt = math.min(starveAt or math.huge, c.StarveAt)
-			end
-		end
-		if not c.Clean then
-			needWash = true
-		end
-	end
-	if #chickens == 0 then
-		timer.Value.Text = "—"
-		timer.Value.TextColor3 = C.Muted
-		timer.Badge.BackgroundColor3 = C.PanelLight
-		glyph.Text = "⏳"
-	elseif needFeed or needWash then
-		local needs = {}
-		if needFeed then
-			table.insert(needs, "корм")
-		end
-		if needWash then
-			table.insert(needs, "мытьё")
-		end
-		local text = "Нужно: " .. table.concat(needs, ", ")
-		if starveAt then
-			text ..= " · ☠ " .. GameData.FormatTime(starveAt - now)
-		end
-		timer.Value.Text = text
-		timer.Value.TextColor3 = C.Hot
-		timer.Badge.BackgroundColor3 = C.Hot
-		glyph.Text = "⏸"
+		chipA.Value.Text = text
+		chipA.Value.TextColor3 = C.Hot
+		chipA.Badge.BackgroundColor3 = C.Hot
+		glyph.Text = "🍽"
+	elseif a.Dirty > 0 then
+		chipA.Value.Text = string.format("Грязные: %d", a.Dirty)
+		chipA.Value.TextColor3 = C.Hot
+		chipA.Badge.BackgroundColor3 = Color3.fromRGB(80, 160, 230)
+		glyph.Text = "🧼"
+	elseif a.Ready > 0 then
+		chipA.Value.Text = string.format("Готово: %d", a.Ready)
+		chipA.Value.TextColor3 = C.Green
+		chipA.Badge.BackgroundColor3 = C.Green
+		glyph.Text = "✅"
 	else
-		timer.Value.Text = if soonest then GameData.FormatTime(soonest - now) else "—"
-		timer.Value.TextColor3 = C.Text
-		timer.Badge.BackgroundColor3 = C.Teal
-		glyph.Text = "⏳"
+		chipA.Value.Text = if a.ReadyAt then "⏳ " .. GameData.FormatTime(a.ReadyAt - now) else string.format("Все сыты (%d)", a.Total)
+		chipA.Value.TextColor3 = C.Text
+		chipA.Badge.BackgroundColor3 = C.Teal
+		glyph.Text = "🐔"
+	end
+	local boostLeft = (state.BoostUntil or 0) - now
+	chips.Boost.Frame.Visible = boostLeft > 0
+	if boostLeft > 0 then
+		chips.Boost.Value.Text = GameData.FormatTime(boostLeft)
 	end
 end
 
