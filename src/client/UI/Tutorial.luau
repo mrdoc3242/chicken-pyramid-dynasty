@@ -120,7 +120,7 @@ local STEPS: { Step } = {
 		Title = "Добро пожаловать в Hen Haven!",
 		Text = "Это ваша ферма. Выращивайте урожай, ухаживайте за животными, стройте мастерские и выполняйте заказы жителей. Растите уровень и сделайте ферму самой уютной на сервере!\n\nПокажем всё за минуту.",
 		Manual = true,
-		NextText = "Поехали! ▸",
+		NextText = "Поехали! ›",
 	},
 	{
 		Icon = "🌾",
@@ -152,7 +152,7 @@ local STEPS: { Step } = {
 		Title = "Курятник",
 		Text = "Ваши курицы несут яйца, только пока они <b>сыты</b> и <b>чисты</b>. Подойдите к курятнику: <b>E</b> — покормить, помыть и собрать яйца, <b>F</b> — окно загона. <font color=\"#FF7A50\">Без корма 12 часов животное погибает!</font>",
 		Manual = true,
-		NextText = "Дальше ▸",
+		NextText = "Дальше ›",
 		World = function()
 			return plotFind("Pen_Coop")
 		end,
@@ -185,7 +185,7 @@ local STEPS: { Step } = {
 		Title = "Как выполнить заказ",
 		Text = "Зелёные цифры — товар уже есть в амбаре, красные — ещё нужно вырастить или сделать. Когда всего хватает, нажмите <b>«Отправить»</b>. Неподходящий заказ можно отклонить 🗑.",
 		Manual = true,
-		NextText = "Понятно ▸",
+		NextText = "Понятно ›",
 		Gui = function()
 			return tagged("Tut_Order")
 		end,
@@ -195,7 +195,7 @@ local STEPS: { Step } = {
 		Title = "Амбар и лавка",
 		Text = "В <b>амбаре</b> хранится всё собранное, его можно расширять. Лишнее продавайте в <b>лавке</b> другим игрокам за монеты. Яйца портятся через 3 дня и становятся удобрением, а на яйце можно нарисовать картинку для галереи фермы 🎨.",
 		Manual = true,
-		NextText = "Дальше ▸",
+		NextText = "Дальше ›",
 		Gui = function()
 			return Hud.Get("Barn")
 		end,
@@ -208,7 +208,7 @@ local STEPS: { Step } = {
 		Title = "Развивайте ферму",
 		Text = "В окне <b>«Ферма»</b> покупаются новые грядки, загоны (коровы, овечки), мастерские (пекарня, молочный цех…) и украшения. Новые уровни открывают новые культуры и постройки. Там же мини-игра «Сбежавшие цыплята».",
 		Manual = true,
-		NextText = "Дальше ▸",
+		NextText = "Дальше ›",
 		Gui = function()
 			return Hud.Get("Farm")
 		end,
@@ -218,7 +218,7 @@ local STEPS: { Step } = {
 		Title = "Соседи и рейтинг",
 		Text = "Ходите в гости к соседям, ставьте лайки уютным фермам и попадите в таблицу лучших фермеров на площади. Каждый день — подарок и задания в <b>«Награды»</b>.",
 		Manual = true,
-		NextText = "Дальше ▸",
+		NextText = "Дальше ›",
 		Gui = function()
 			return Hud.Get("Social")
 		end,
@@ -228,7 +228,7 @@ local STEPS: { Step } = {
 		Title = "Верхняя панель",
 		Text = "Здесь ваш <b>уровень</b>, <b>монеты</b>, заполненность <b>амбара</b> и состояние <b>животных</b>. Наведите курсор или коснитесь плашки, чтобы увидеть подсказку.",
 		Manual = true,
-		NextText = "Дальше ▸",
+		NextText = "Дальше ›",
 		Gui = function()
 			return Hud.Get("TopBar")
 		end,
@@ -238,7 +238,7 @@ local STEPS: { Step } = {
 		Title = "Что дальше?",
 		Text = "Эта карточка всегда подсказывает следующий шаг. Нажмите на неё — и игра сама откроет нужное окно.",
 		Manual = true,
-		NextText = "Дальше ▸",
+		NextText = "Дальше ›",
 		Gui = function()
 			return Hud.Get("Goal")
 		end,
@@ -501,7 +501,7 @@ local function showStep(index: number)
 	;(iconBadge:FindFirstChild("Glyph") :: TextLabel).Text = step.Icon
 	TweenService:Create(progressFill, TweenInfo.new(0.3), { Size = UDim2.fromScale(index / #STEPS, 1) }):Play()
 	nextButton.Visible = step.Manual == true
-	nextButton.Text = step.NextText or "Дальше ▸"
+	nextButton.Text = step.NextText or "Дальше ›"
 	waitLabel.Visible = step.Manual ~= true
 	skipStepButton.Visible = step.Manual ~= true
 	skipAllButton.Text = index == #STEPS and "" or "Пропустить обучение"
@@ -748,7 +748,7 @@ local function build()
 		end,
 	})
 	nextButton = Theme.Button({
-		Text = "Дальше ▸",
+		Text = "Дальше ›",
 		Color = C.Green,
 		Size = UDim2.fromOffset(190, 42),
 		AnchorPoint = Vector2.new(1, 0.5),

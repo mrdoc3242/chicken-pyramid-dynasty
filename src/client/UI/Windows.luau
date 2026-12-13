@@ -439,7 +439,7 @@ local function renderBarn()
 	Theme.Corner(fill, 8)
 	Theme.Label({ Text = string.format("Занято %d из %d · 🌱 удобрение: %d", state.BarnUsed, state.BarnCap, state.Fertilizer), TextColor3 = C.Muted, Size = UDim2.new(1, -260, 0, 20), Position = UDim2.fromOffset(14, 36), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = top })
 	local up = Theme.Button({
-		Text = if state.NextBarnCost > 0 then string.format("⬆ +%d мест · %d 🪙", Config.Barn.Step, state.NextBarnCost) else "Максимум",
+		Text = if state.NextBarnCost > 0 then string.format("⬆ +%d мест · %d 💰", Config.Barn.Step, state.NextBarnCost) else "Максимум",
 		Color = C.Gold,
 		Size = UDim2.fromOffset(220, 42),
 		Position = UDim2.new(1, -232, 0.5, -21),
@@ -476,7 +476,7 @@ local function renderBarn()
 		local item = GameData.Item(sel)
 		local c = card(scroll, 70, nextOrder(), C.Gold)
 		Theme.Label({ Text = string.format("<b>%s %s</b> ×%d", item.Icon, item.Name, count(state, sel)), Size = UDim2.new(1, -250, 0, 24), Position = UDim2.fromOffset(14, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 18, ZIndex = 22, Parent = c })
-		Theme.Label({ Text = string.format("Ценность: %d 🪙 за штуку. Продайте в лавке или отдайте в заказ.", item.Value), TextColor3 = C.Muted, Size = UDim2.new(1, -250, 0, 20), Position = UDim2.fromOffset(14, 38), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 13, ZIndex = 22, Parent = c })
+		Theme.Label({ Text = string.format("Ценность: %d 💰 за штуку. Продайте в лавке или отдайте в заказ.", item.Value), TextColor3 = C.Muted, Size = UDim2.new(1, -250, 0, 20), Position = UDim2.fromOffset(14, 38), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 13, ZIndex = 22, Parent = c })
 		Theme.Button({ Text = "🏪 В лавку", Color = C.Hot, Size = UDim2.fromOffset(200, 42), Position = UDim2.new(1, -212, 0.5, -21), MaxTextSize = 16, ZIndex = 22, Parent = c, OnClick = function()
 			App.Open("Stall", { Item = sel })
 		end })
@@ -554,7 +554,7 @@ local function renderPlant(arg: any?)
 		Theme.Label({ Text = "<b>" .. item.Name .. "</b>", Size = UDim2.new(1, -330, 0, 24), Position = UDim2.fromOffset(74, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 18, ZIndex = 22, Parent = c })
 		local info = if locked
 			then string.format("🔒 Откроется на уровне %d", crop.Level)
-			else string.format("⏱ %s · урожай ×%d · семена: %s", GameData.FormatDuration(GameData.Scaled(crop.GrowTime)), crop.Yield, if have > 0 then string.format("из амбара (%d)", have) else string.format("%d 🪙", crop.SeedCost))
+			else string.format("⏱ %s · урожай ×%d · семена: %s", GameData.FormatDuration(GameData.Scaled(crop.GrowTime)), crop.Yield, if have > 0 then string.format("из амбара (%d)", have) else string.format("%d 💰", crop.SeedCost))
 		Theme.Label({ Text = info, TextColor3 = C.Muted, Size = UDim2.new(1, -330, 0, 30), Position = UDim2.fromOffset(74, 36), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, MaxTextSize = 14, ZIndex = 22, Parent = c })
 		if index then
 			local b = Theme.Button({ Text = "Посадить", Color = C.Green, Size = UDim2.fromOffset(110, 40), Position = UDim2.new(1, -244, 0.5, -20), MaxTextSize = 16, ZIndex = 22, Parent = c, OnClick = function()
@@ -639,7 +639,7 @@ local function renderPen(arg: any?)
 
 	section(scroll, "🛒", "Новые животные", nextOrder())
 	local buy = card(scroll, 64, nextOrder())
-	Theme.Label({ Text = string.format("<b>%s %s</b> · %d 🪙", mainAnimal.Icon, mainAnimal.Name, mainAnimal.Cost), Size = UDim2.new(1, -200, 0, 24), Position = UDim2.fromOffset(14, 8), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = buy })
+	Theme.Label({ Text = string.format("<b>%s %s</b> · %d 💰", mainAnimal.Icon, mainAnimal.Name, mainAnimal.Cost), Size = UDim2.new(1, -200, 0, 24), Position = UDim2.fromOffset(14, 8), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = buy })
 	Theme.Label({ Text = string.format("Даёт %s раз в %s, ест %s.", GameData.ItemLabel(mainAnimal.Product), GameData.FormatDuration(GameData.Scaled(mainAnimal.Time)), GameData.ItemLabel(mainAnimal.Feed)), TextColor3 = C.Muted, Size = UDim2.new(1, -200, 0, 20), Position = UDim2.fromOffset(14, 34), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 13, ZIndex = 22, Parent = buy })
 	local bb = Theme.Button({ Text = "Купить", Color = C.Gold, Size = UDim2.fromOffset(150, 40), Position = UDim2.new(1, -162, 0.5, -20), MaxTextSize = 16, ZIndex = 22, Parent = buy, OnClick = function()
 		act("BuyAnimal", def.Animal)
@@ -757,7 +757,7 @@ local function renderBuild(arg: any?)
 	Theme.Label({ Text = desc, TextColor3 = C.Muted, Size = UDim2.new(1, -110, 0, 60), Position = UDim2.fromOffset(98, 46), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, MaxTextSize = 15, ZIndex = 22, Parent = c })
 	local locked = state.Level < def.Level
 	local b = Theme.Button({
-		Text = if locked then string.format("🔒 Уровень %d", def.Level) else string.format("🔨 Построить · %d 🪙", def.Cost),
+		Text = if locked then string.format("🔒 Уровень %d", def.Level) else string.format("🔨 Построить · %d 💰", def.Cost),
 		Color = C.Green,
 		Size = UDim2.fromOffset(260, 44),
 		Position = UDim2.new(1, -272, 1, -54),
@@ -795,7 +795,7 @@ local function renderFarm()
 	end)()), nextOrder())
 	local fc = card(scroll, 60, nextOrder())
 	local nf = state.NextField
-	Theme.Label({ Text = if nf then string.format("Новая грядка: %d 🪙, нужен уровень %d", nf.Cost, nf.Level) else "Все грядки куплены", Size = UDim2.new(1, -230, 1, -12), Position = UDim2.fromOffset(14, 6), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = fc })
+	Theme.Label({ Text = if nf then string.format("Новая грядка: %d 💰, нужен уровень %d", nf.Cost, nf.Level) else "Все грядки куплены", Size = UDim2.new(1, -230, 1, -12), Position = UDim2.fromOffset(14, 6), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = fc })
 	local fb = Theme.Button({ Text = "Купить грядку", Color = C.Gold, Size = UDim2.fromOffset(190, 40), Position = UDim2.new(1, -202, 0.5, -20), MaxTextSize = 16, ZIndex = 22, Parent = fc, OnClick = function()
 		act("BuyField")
 	end })
@@ -805,7 +805,7 @@ local function renderFarm()
 		local c = card(scroll, 58, nextOrder(), if owned then C.Green else nil)
 		Theme.IconBadge(c, def.Icon, 40, if owned then C.Green else C.PanelLight, { Position = UDim2.fromOffset(10, 9), ZIndex = 22 })
 		Theme.Label({ Text = "<b>" .. def.Name .. "</b>", Size = UDim2.new(1, -260, 0, 22), Position = UDim2.fromOffset(60, 6), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = c })
-		Theme.Label({ Text = if owned then "Построено" elseif state.Level < def.Level then string.format("🔒 уровень %d", def.Level) else string.format("%d 🪙", def.Cost), TextColor3 = C.Muted, Size = UDim2.new(1, -260, 0, 20), Position = UDim2.fromOffset(60, 30), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
+		Theme.Label({ Text = if owned then "Построено" elseif state.Level < def.Level then string.format("🔒 уровень %d", def.Level) else string.format("%d 💰", def.Cost), TextColor3 = C.Muted, Size = UDim2.new(1, -260, 0, 20), Position = UDim2.fromOffset(60, 30), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
 		local b = Theme.Button({ Text = if owned then "Открыть" else "Построить", Color = if owned then C.PanelLight else C.Gold, Size = UDim2.fromOffset(150, 38), Position = UDim2.new(1, -162, 0.5, -19), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
 			if owned then
 				App.Open(if kind == "Pen" then "Pen" else "Building", id)
@@ -837,7 +837,7 @@ local function renderFarm()
 		elseif state.Level < d.Level then
 			text = string.format("🔒 ур. %d", d.Level)
 		else
-			text = string.format("%d 🪙", d.Cost)
+			text = string.format("%d 💰", d.Cost)
 		end
 		local b = Theme.Button({ Text = text, Color = if owned then C.Green elseif d.Robux then C.Purple else C.Gold, Size = UDim2.fromOffset(170, 38), Position = UDim2.new(1, -182, 0.5, -19), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
 			if d.Robux then
@@ -851,7 +851,7 @@ local function renderFarm()
 
 	section(scroll, "🐥", "Мини-игра «Сбежавшие цыплята»", nextOrder())
 	local mg = card(scroll, 60, nextOrder())
-	Theme.Label({ Text = string.format("Поймайте %d цыплят за %d с: по %d 🪙 за каждого.", Config.MiniGame.Chicks, Config.MiniGame.Duration, Config.MiniGame.CoinsPerChick), TextColor3 = C.Muted, Size = UDim2.new(1, -230, 1, -12), Position = UDim2.fromOffset(14, 6), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 15, ZIndex = 22, Parent = mg })
+	Theme.Label({ Text = string.format("Поймайте %d цыплят за %d с: по %d 💰 за каждого.", Config.MiniGame.Chicks, Config.MiniGame.Duration, Config.MiniGame.CoinsPerChick), TextColor3 = C.Muted, Size = UDim2.new(1, -230, 1, -12), Position = UDim2.fromOffset(14, 6), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 15, ZIndex = 22, Parent = mg })
 	local playB = Theme.Button({ Text = "▶ Играть", Color = C.Green, Size = UDim2.fromOffset(170, 40), Position = UDim2.new(1, -182, 0.5, -20), MaxTextSize = 16, ZIndex = 22, Parent = mg, OnClick = function()
 		if act("StartMiniGame") then
 			w.Close()
@@ -890,7 +890,7 @@ local function renderOrders()
 			end
 			Theme.Label({ Text = string.format("<b>%s</b> просит:", o.Customer), Size = UDim2.new(1, -260, 0, 22), Position = UDim2.fromOffset(14, 8), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = c })
 			Theme.Label({ Text = needText(state, o.Items), Size = UDim2.new(1, -260, 0, 26), Position = UDim2.fromOffset(14, 34), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 18, ZIndex = 22, Parent = c })
-			Theme.Label({ Text = string.format("Награда: <b>%d 🪙</b>  <b>%d ⭐</b>", o.Coins, o.Xp), TextColor3 = C.Gold, Size = UDim2.new(1, -260, 0, 20), Position = UDim2.fromOffset(14, 64), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
+			Theme.Label({ Text = string.format("Награда: <b>%d 💰</b>  <b>%d ⭐</b>", o.Coins, o.Xp), TextColor3 = C.Gold, Size = UDim2.new(1, -260, 0, 20), Position = UDim2.fromOffset(14, 64), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
 			local d = Theme.Button({ Text = "🚚 Отправить", Color = C.Green, Size = UDim2.fromOffset(150, 40), Position = UDim2.new(1, -240, 0.5, -20), MaxTextSize = 16, ZIndex = 22, Parent = c, OnClick = function()
 				act("DeliverOrder", slot)
 			end })
@@ -923,7 +923,7 @@ local function renderStall(arg: any?)
 	w.Title.Text = string.format("Моя лавка · %d/%d", #state.Stall, state.StallSlots)
 	for _, l in state.Stall do
 		local c = card(scroll, 56, nextOrder(), C.Gold)
-		Theme.Label({ Text = string.format("%s <b>×%d</b> за <b>%d 🪙</b>", GameData.ItemLabel(l.Item), l.Qty, l.Price), Size = UDim2.new(1, -200, 1, -10), Position = UDim2.fromOffset(14, 5), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = c })
+		Theme.Label({ Text = string.format("%s <b>×%d</b> за <b>%d 💰</b>", GameData.ItemLabel(l.Item), l.Qty, l.Price), Size = UDim2.new(1, -200, 1, -10), Position = UDim2.fromOffset(14, 5), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = c })
 		Theme.Button({ Text = "Снять", Color = C.PanelLight, Size = UDim2.fromOffset(120, 38), Position = UDim2.new(1, -132, 0.5, -19), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
 			act("CancelListing", l.Id)
 		end })
@@ -976,14 +976,14 @@ local function renderStall(arg: any?)
 					renderStall()
 				end)
 				local stepSize = math.max(1, math.floor(item.Value * stallForm.Qty / 5))
-				stepper(56, "🪙 Цена", tostring(stallForm.Price), function()
+				stepper(56, "💰 Цена", tostring(stallForm.Price), function()
 					stallForm.Price -= stepSize
 					renderStall()
 				end, function()
 					stallForm.Price += stepSize
 					renderStall()
 				end)
-				Theme.Label({ Text = string.format("Ценность: %d 🪙. Соседи-покупатели берут товар по цене до %d 🪙.", item.Value * stallForm.Qty, math.floor(item.Value * stallForm.Qty * Config.Stall.NpcMaxMultiplier)), TextColor3 = C.Muted, Size = UDim2.new(1, -24, 0, 20), Position = UDim2.fromOffset(14, 100), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 13, ZIndex = 22, Parent = f })
+				Theme.Label({ Text = string.format("Ценность: %d 💰. Соседи-покупатели берут товар по цене до %d 💰.", item.Value * stallForm.Qty, math.floor(item.Value * stallForm.Qty * Config.Stall.NpcMaxMultiplier)), TextColor3 = C.Muted, Size = UDim2.new(1, -24, 0, 20), Position = UDim2.fromOffset(14, 100), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 13, ZIndex = 22, Parent = f })
 				Theme.Button({ Text = "🏷 Выставить", Color = C.Green, Size = UDim2.fromOffset(170, 50), Position = UDim2.new(1, -182, 0, 14), MaxTextSize = 17, ZIndex = 22, Parent = f, OnClick = function()
 					if act("ListItem", { Item = sel, Qty = stallForm.Qty, Price = stallForm.Price }) then
 						stallForm.Item = nil
@@ -1022,7 +1022,7 @@ local function renderMarket(arg: any?)
 			if not l.Mine and (seller == nil or l.Seller == seller) then
 				shown += 1
 				local c = card(scroll, 58, nextOrder())
-				Theme.Label({ Text = string.format("%s <b>×%d</b> · %d 🪙", GameData.ItemLabel(l.Item), l.Qty, l.Price), Size = UDim2.new(1, -300, 0, 24), Position = UDim2.fromOffset(14, 6), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = c })
+				Theme.Label({ Text = string.format("%s <b>×%d</b> · %d 💰", GameData.ItemLabel(l.Item), l.Qty, l.Price), Size = UDim2.new(1, -300, 0, 24), Position = UDim2.fromOffset(14, 6), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = c })
 				Theme.Label({ Text = "Продавец: " .. l.SellerName, TextColor3 = C.Muted, Size = UDim2.new(1, -300, 0, 18), Position = UDim2.fromOffset(14, 32), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 13, ZIndex = 22, Parent = c })
 				local b = Theme.Button({ Text = "Купить", Color = C.Gold, Size = UDim2.fromOffset(130, 38), Position = UDim2.new(1, -280, 0.5, -19), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
 					if act("BuyListing", { Seller = l.Seller, Id = l.Id }) then
@@ -1101,7 +1101,7 @@ end
 -- НАГРАДЫ
 -- =====================================================================
 local function rewardText(r: any): string
-	local parts = { string.format("🪙 %d", r.Coins or 0) }
+	local parts = { string.format("💰 %d", r.Coins or 0) }
 	if r.Fertilizer then
 		table.insert(parts, string.format("🌱 %d", r.Fertilizer))
 	end
@@ -1154,7 +1154,7 @@ local function renderRewards()
 		local fill = Theme.New("Frame", { Size = UDim2.fromScale(math.clamp(q.Progress / math.max(1, q.Goal), 0.03, 1), 1), BackgroundColor3 = doneQ and C.Green or C.Teal, ZIndex = 23, Parent = barBg })
 		Theme.Corner(fill, 6)
 		Theme.Label({ Text = string.format("%d/%d", math.min(q.Progress, q.Goal), q.Goal), TextColor3 = C.Muted, Size = UDim2.fromOffset(50, 18), Position = UDim2.new(1, -232, 0, 37), MaxTextSize = 13, ZIndex = 22, Parent = c })
-		local text = if q.Claimed then "Получено ✓" elseif doneQ then string.format("Забрать 🪙 %d", q.Coins) else string.format("🪙 %d", q.Coins)
+		local text = if q.Claimed then "Получено ✓" elseif doneQ then string.format("Забрать 💰 %d", q.Coins) else string.format("💰 %d", q.Coins)
 		local b = Theme.Button({ Text = text, Color = (q.Claimed or doneQ) and C.Green or C.PanelLight, Size = UDim2.fromOffset(170, 40), Position = UDim2.new(1, -182, 0.5, -20), ZIndex = 22, Parent = c, OnClick = function()
 			if doneQ and not q.Claimed then
 				act("ClaimQuest", q.Id)
@@ -1258,12 +1258,14 @@ local function buildDebugPanel(gui: ScreenGui)
 		{ "Сбросить прогресс", "DebugReset" },
 	}
 	local expanded = false
+	local list: Frame
 	Theme.Button({ Text = "🛠 Отладка Studio", Color = C.Purple, Size = UDim2.new(1, -8, 0, 30), Position = UDim2.fromOffset(4, 4), MaxTextSize = 15, Parent = panel, OnClick = function()
 		expanded = not expanded
 		panel.Size = UDim2.fromOffset(220, if expanded then 46 + #defs * 34 else 38)
+		list.Visible = expanded
 	end })
-	local list = Theme.New("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(4, 40), Size = UDim2.new(1, -8, 1, -44), Parent = panel })
-	Theme.List(list, 4)
+	list = Theme.New("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(4, 40), Size = UDim2.new(1, -8, 0, #defs * 34), Visible = false, Parent = panel })
+	Theme.List(list, 4).VerticalAlignment = Enum.VerticalAlignment.Top
 	for i, def in defs do
 		Theme.Button({ Text = def[1], Color = i == #defs and C.Red or C.PanelLight, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = i, MaxTextSize = 14, Parent = list, OnClick = function()
 			act(def[2], def[3])

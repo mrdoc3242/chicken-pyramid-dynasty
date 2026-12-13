@@ -149,14 +149,14 @@ function Effects.OnFx(kind: string, payload: any)
 		flash(Theme.Colors.Gold, 0.35)
 		confetti(40)
 		local unlocks = payload.Unlocks or {}
-		local text = string.format("Подарок: +%d 🪙", payload.Coins or 0)
+		local text = string.format("Подарок: +%d 💰", payload.Coins or 0)
 		if #unlocks > 0 then
 			text ..= " · Открыто: " .. table.concat(unlocks, ", ")
 		end
 		Hud.Banner(string.format("⭐ Уровень %d!", payload.Level or 0), text, { Duration = 7 })
 	elseif kind == "Coins" then
 		Theme.PlaySound("Collect", 0.4)
-		coinBurst(string.format("+%d 🪙", payload.Amount or 0))
+		coinBurst(string.format("+%d 💰", payload.Amount or 0))
 	elseif kind == "Harvest" then
 		Theme.PlaySound("Collect", 0.5)
 		coinBurst(string.format("+%s", GameData.ItemLabel(payload.Item or "", payload.Count)))
@@ -201,11 +201,11 @@ function Effects.OnFx(kind: string, payload: any)
 	elseif kind == "OrderDone" then
 		Theme.PlaySound("Sale", 0.8)
 		confetti(20)
-		coinBurst(string.format("+%d 🪙  +%d ⭐", payload.Coins or 0, payload.Xp or 0))
+		coinBurst(string.format("+%d 💰  +%d ⭐", payload.Coins or 0, payload.Xp or 0))
 		Hud.Toast(string.format("%s доволен заказом!", tostring(payload.Customer)), "success")
 	elseif kind == "Sale" then
 		Theme.PlaySound("Sale", 0.8)
-		coinBurst(string.format("+%d 🪙", payload.Price or 0))
+		coinBurst(string.format("+%d 💰", payload.Price or 0))
 		Hud.Toast(string.format("%s купил(а) %s ×%d", tostring(payload.Buyer), GameData.ItemLabel(payload.Item or ""), payload.Qty or 1), "success")
 	elseif kind == "Painted" then
 		Theme.PlaySound("TierUp", 0.6)

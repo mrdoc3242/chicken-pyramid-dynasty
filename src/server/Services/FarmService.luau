@@ -560,7 +560,7 @@ function FarmService.RenderField(session: any, index: number)
 		if state == "Locked" then
 			local def, nextIndex = FarmService.NextFieldCost(session)
 			if def and nextIndex == index then
-				label.Text = string.format("🔒 %d 🪙 · ур. %d", def.Cost, def.Level)
+				label.Text = string.format("🔒 %d 💰 · ур. %d", def.Cost, def.Level)
 			else
 				label.Text = if index > Config.Fields.Max then "👑 VIP-грядка" else "🔒"
 			end

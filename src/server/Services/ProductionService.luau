@@ -240,7 +240,7 @@ function ProductionService.RenderBuilding(session: any, id: string)
 	local prompt = st:FindFirstChild("LotPrompt") :: ProximityPrompt?
 	if not b then
 		if label then
-			label.Text = string.format("🔒 %s %s · ур. %d · %d 🪙", def.Icon, def.Name, def.Level, def.Cost)
+			label.Text = string.format("🔒 %s %s · ур. %d · %d 💰", def.Icon, def.Name, def.Level, def.Cost)
 		end
 		if prompt then
 			prompt.ActionText = "Построить"

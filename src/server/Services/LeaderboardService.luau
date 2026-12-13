@@ -89,7 +89,7 @@ function LeaderboardService.Like(session: any, targetUserId: any): (boolean, str
 	LeaderboardService.UpdateStats(target)
 	S.Players.MarkDirty(target)
 	S.Players.MarkDirty(session)
-	return true, string.format("❤ Лайк ферме %s! +%d 🪙", target.Player.DisplayName, Config.Likes.CoinsForLiker)
+	return true, string.format("❤ Лайк ферме %s! +%d 💰", target.Player.DisplayName, Config.Likes.CoinsForLiker)
 end
 
 -- Соседи на сервере (для окна «Соседи»).

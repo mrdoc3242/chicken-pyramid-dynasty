@@ -274,7 +274,7 @@ function AnimalService.RefreshPenStatus(session: any, penId: string)
 		(care :: ProximityPrompt).ActionText = careAction(session, penId)
 	else
 		if label then
-			label.Text = string.format("🔒 %s %s · ур. %d · %d 🪙", def.Icon, def.Name, def.Level, def.Cost)
+			label.Text = string.format("🔒 %s %s · ур. %d · %d 💰", def.Icon, def.Name, def.Level, def.Cost)
 		end
 		if lotPrompt then
 			lotPrompt.ActionText = "Построить"

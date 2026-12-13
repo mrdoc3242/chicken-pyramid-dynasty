@@ -127,7 +127,7 @@ function OrderService.Deliver(session: any, slot: any): (boolean, string?)
 	session.Data.Orders[slot] = { Items = {}, Coins = 0, Xp = 0, Customer = o.Customer, NextAt = os.time() + GameData.Seconds("OrderDelay") }
 	OrderService.RenderBoard(session)
 	S.Players.SaveSoon(session)
-	return true, string.format("%s благодарит вас! +%d 🪙 +%d ⭐", o.Customer, o.Coins, o.Xp)
+	return true, string.format("%s благодарит вас! +%d 💰 +%d ⭐", o.Customer, o.Coins, o.Xp)
 end
 
 function OrderService.Discard(session: any, slot: any): (boolean, string?)

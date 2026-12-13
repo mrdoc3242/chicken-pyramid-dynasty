@@ -54,7 +54,7 @@ function StallService.Render(session: any)
 			local frame = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(26, 22, 36), BackgroundTransparency = 0.2 }, gui)
 			make("UICorner", { CornerRadius = UDim.new(0, 10) }, frame)
 			make("TextLabel", { Size = UDim2.fromScale(1, 0.58), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextScaled = true, TextColor3 = Color3.new(1, 1, 1), Text = string.format("%s×%d", GameData.Item(listing.Item).Icon, listing.Qty) }, frame)
-			make("TextLabel", { Size = UDim2.fromScale(1, 0.42), Position = UDim2.fromScale(0, 0.58), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextScaled = true, TextColor3 = Color3.fromRGB(255, 210, 90), Text = string.format("%d 🪙", listing.Price) }, frame)
+			make("TextLabel", { Size = UDim2.fromScale(1, 0.42), Position = UDim2.fromScale(0, 0.58), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextScaled = true, TextColor3 = Color3.fromRGB(255, 210, 90), Text = string.format("%d 💰", listing.Price) }, frame)
 		end
 	end
 	folder.Parent = dyn
@@ -100,7 +100,7 @@ function StallService.List(session: any, payload: any): (boolean, string?)
 	StallService.Render(session)
 	S.Players.MarkDirty(session)
 	S.Players.SaveSoon(session)
-	return true, string.format("%s выставлено за %d 🪙", GameData.ItemLabel(payload.Item, qty), price)
+	return true, string.format("%s выставлено за %d 💰", GameData.ItemLabel(payload.Item, qty), price)
 end
 
 local function findListing(session: any, id: any): (any?, string?)
@@ -133,7 +133,7 @@ local function completeSale(seller: any, index: string, listing: any, buyerName:
 	seller.Data.Stats.Sold += 1
 	S.Rewards.Track(seller, "Sell", 1)
 	S.Players.Fx(seller.Player, "Sale", { Item = listing.Item, Qty = listing.Qty, Price = listing.Price, Buyer = buyerName })
-	S.Players.Notify(seller.Player, string.format("%s купил(а) %s за %d 🪙", buyerName, GameData.ItemLabel(listing.Item, listing.Qty), listing.Price), "gold")
+	S.Players.Notify(seller.Player, string.format("%s купил(а) %s за %d 💰", buyerName, GameData.ItemLabel(listing.Item, listing.Qty), listing.Price), "gold")
 	StallService.Render(seller)
 	S.Leaderboard.UpdateStats(seller)
 	S.Players.MarkDirty(seller)

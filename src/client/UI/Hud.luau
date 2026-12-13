@@ -107,7 +107,7 @@ local function buildTopBar()
 	Theme.Corner(bar, 3)
 	chips.Level = { Frame = f1, Value = v1, Badge = b1, Bar = bar }
 
-	local f2, c2, v2 = chip(topBar, "Coins", 2, 170, "🪙", Color3.fromRGB(240, 200, 60), function()
+	local f2, c2, v2 = chip(topBar, "Coins", 2, 170, "💰", Color3.fromRGB(240, 200, 60), function()
 		return "<b>Монеты</b>\nИгровая валюта фермы: заказы, продажи в лавке, задания и мини-игра. Тратятся на постройки, животных, грядки и украшения."
 	end)
 	c2.Text = "МОНЕТЫ"
@@ -340,7 +340,7 @@ local function setGoal(icon: string, color: Color3, title: string, text: string,
 	(goalIcon:FindFirstChild("Glyph") :: TextLabel).Text = icon
 	goalIcon.BackgroundColor3 = color
 	goalTitle.Text = title
-	goalText.Text = text .. (action and "  <font color=\"#FFC846\">▸</font>" or "")
+	goalText.Text = text .. (action and "  <font color=\"#FFC846\">›</font>" or "")
 	goalAction = action
 end
 
@@ -493,7 +493,7 @@ local function refreshGoal(state: any)
 		end)
 	elseif nextBuild then
 		local nb = nextBuild
-		setGoal(nb.Def.Icon, C.Gold, "Постройте: " .. nb.Def.Name, string.format("Хватает монет (%d 🪙).", nb.Def.Cost), function()
+		setGoal(nb.Def.Icon, C.Gold, "Постройте: " .. nb.Def.Name, string.format("Хватает монет (%d 💰).", nb.Def.Cost), function()
 			App.Open("Build", { Kind = nb.Kind, Id = nb.Id })
 		end)
 	elseif idleBuilding then
