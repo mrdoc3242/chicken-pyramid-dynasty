@@ -11,7 +11,6 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Shared.Config)
 local GameData = require(ReplicatedStorage.Shared.GameData)
 local Theme = require(script.Parent.UI.Theme)
 
@@ -110,20 +109,20 @@ end
 
 function Effects.OnFx(kind: string, payload: any)
 	if kind == "TierUp" then
-		Theme.PlaySound(Config.Sounds.Block, 0.8)
+		Theme.PlaySound("TierUp", 0.8)
 		flash(Theme.Colors.Gold, 0.35)
 		coinBurst(string.format("Ярус %d!", payload and payload.Tier or 0))
 	elseif kind == "Sale" then
-		Theme.PlaySound(Config.Sounds.Sale, 0.8)
+		Theme.PlaySound("Sale", 0.8)
 		coinBurst(string.format("+R$ %d", payload and payload.Price or 0))
 		confetti(25)
 	elseif kind == "EggCollected" then
-		Theme.PlaySound(Config.Sounds.Collect, 0.5)
+		Theme.PlaySound("Collect", 0.5)
 	elseif kind == "Hatch" then
-		Theme.PlaySound(Config.Sounds.Lay, 0.8)
+		Theme.PlaySound("Hatch", 0.9)
 		confetti(20)
 	elseif kind == "Rebirth" then
-		Theme.PlaySound(Config.Sounds.Rebirth, 1)
+		Theme.PlaySound("Rebirth", 1)
 		flash(Color3.fromRGB(255, 240, 200), 0.7)
 		confetti(80)
 	end
@@ -133,7 +132,7 @@ function Effects.OnGlobal(kind: string, payload: any)
 	local me = Players.LocalPlayer
 	if kind == "Finale" then
 		local mine = payload.UserId == me.UserId
-		Theme.PlaySound(Config.Sounds.Finale, 0.9)
+		Theme.PlaySound("Finale", 0.9)
 		Hud.Banner(
 			"Эстафета Вершины!",
 			string.format("Курица %s игрока %s достигла вершины круга %s и снесла Предсмертное яйцо!", payload.ChickenName, payload.PlayerName, GameData.Roman(payload.Circle)),
@@ -156,7 +155,7 @@ function Effects.OnGlobal(kind: string, payload: any)
 			confetti(60)
 		end
 	elseif kind == "Shout" then
-		Theme.PlaySound(Config.Sounds.Sale, 1)
+		Theme.PlaySound("Sale", 1)
 		local isMe = payload.UserId == me.UserId
 		Hud.Banner("📣 Глашатай", string.format("%s приглашает всех к своему прилавку!", payload.Name), {
 			Duration = 12,
@@ -168,7 +167,7 @@ function Effects.OnGlobal(kind: string, payload: any)
 		})
 		Effects.ChatMessage(string.format("[Глашатай] %s приглашает к своему прилавку!", payload.Name), Color3.fromRGB(255, 120, 220))
 	elseif kind == "Luck" then
-		Theme.PlaySound(Config.Sounds.Rebirth, 0.6)
+		Theme.PlaySound("Rebirth", 0.6)
 		Hud.Banner("🍀 Удача сервера!", string.format("%s ускорил кладку всех куриц на сервере на 10 минут!", payload.Name), { Duration = 7, Color = Color3.fromRGB(40, 70, 30) })
 		Effects.ChatMessage(string.format("[Удача] %s включил Удачу сервера: +50%% к кладке на 10 минут!", payload.Name), Color3.fromRGB(120, 255, 140))
 	elseif kind == "Rebirth" then
@@ -218,6 +217,45 @@ local function animateWorld()
 	end)
 end
 
+-- Медленно парящие золотистые пылинки вокруг камеры (атмосфера пустыни).
+local function ambientMotes()
+	local holder = Instance.new("Part")
+	holder.Name = "CP_AmbientMotes"
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.new(90, 30, 90)
+	holder.Parent = Workspace
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	emitter.Shape = Enum.ParticleEmitterShape.Box
+	emitter.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	emitter.Rate = 14
+	emitter.Lifetime = NumberRange.new(5, 8)
+	emitter.Speed = NumberRange.new(0.2, 0.8)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Acceleration = Vector3.new(0.4, 0.15, 0.2)
+	emitter.Color = ColorSequence.new(Color3.fromRGB(255, 236, 180))
+	emitter.LightEmission = 0.8
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.3, 0.45),
+		NumberSequenceKeypoint.new(0.7, 0.45),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Size = NumberSequence.new(0.18)
+	emitter.Parent = holder
+	RunService.Heartbeat:Connect(function()
+		local camera = Workspace.CurrentCamera
+		if camera then
+			holder.CFrame = CFrame.new(camera.CFrame.Position)
+		end
+	end)
+end
+
 function Effects.Init(app: any, hud: any, screenGui: ScreenGui)
 	App = app
 	Hud = hud
@@ -232,6 +270,7 @@ function Effects.Init(app: any, hud: any, screenGui: ScreenGui)
 		Parent = gui,
 	})
 	animateWorld()
+	ambientMotes()
 end
 
 return Effects

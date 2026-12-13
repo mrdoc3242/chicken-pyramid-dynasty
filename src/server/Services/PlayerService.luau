@@ -174,6 +174,7 @@ function PlayerService.BuildSnapshot(session: any): any
 		HeirSlots = S.Chickens.HeirSlotCount(session),
 		NestCounts = nestCounts,
 		PendingLetter = data.PendingLetter,
+		TutorialDone = data.TutorialDone == true,
 		FinaleDeadline = session.FinaleDeadline or 0,
 		ExtendCredits = data.ExtendCredits,
 		RoyaltySkipCredits = data.RoyaltySkipCredits,
@@ -468,6 +469,31 @@ function PlayerService.Init(services: any)
 	PlayerService.RegisterAction("GetState", function(session): ...any
 		PlayerService.PushState(session)
 		return true
+	end)
+	PlayerService.RegisterAction("Tutorial", function(session, payload): ...any
+		if payload == "done" then
+			if not session.Data.TutorialDone then
+				session.Data.TutorialDone = true
+				PlayerService.MarkDirty(session)
+			end
+			return true
+		elseif payload == "start" then
+			-- Первое яйцо сразу, чтобы новичку не ждать кладки.
+			local data = session.Data
+			local now = os.clock()
+			if
+				session.Plot
+				and now - (session.TutorialEggAt or -math.huge) > 45
+				and #session.NestEggs.main == 0
+				and data.ActiveChicken.State == "Alive"
+				and data.PyramidTier < Config.Pyramid.Tiers
+			then
+				session.TutorialEggAt = now
+				S.Chickens.LayNow(session)
+			end
+			return true
+		end
+		return false, "Некорректный запрос"
 	end)
 	PlayerService.RegisterAction("TeleportHome", function(session): ...any
 		teleportToPlot(session)

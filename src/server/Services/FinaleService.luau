@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local GameData = require(ReplicatedStorage.Shared.GameData)
 
 local FinaleService = {}
@@ -123,7 +124,7 @@ local function buildFx(session: any): Folder
 	light.Parent = emitterPart
 
 	local sound = Instance.new("Sound")
-	sound.SoundId = Config.Sounds.Finale
+	sound.SoundId = Sounds.Id("Finale")
 	sound.Volume = 1
 	sound.RollOffMaxDistance = 600
 	sound.Parent = emitterPart

@@ -121,23 +121,63 @@ Config.PlatformFee = 0.30 -- комиссия Roblox, показывается �
 -- Каждый найденный ID всё равно проверяется через MarketplaceService.
 -- =====================================================================
 Config.AutoFetch = {
-	Enabled = false,
+	Enabled = true, -- без Allow HTTP Requests просто покажет ручной ввод ссылки
 	GamePassUrl = "https://apis.roproxy.com/game-passes/v1/users/%d/game-passes?count=100",
+	UserGamesUrl = "https://games.roproxy.com/v2/users/%d/games?accessFilter=2&limit=50",
+	UniversePassesUrl = "https://games.roproxy.com/v1/games/%d/game-passes?limit=100&sortOrder=Asc",
 	TShirtUrl = "https://catalog.roproxy.com/v1/search/items/details?Category=3&CreatorType=1&CreatorTargetId=%d&Limit=30",
 	MaxResults = 20,
 }
 
 -- =====================================================================
--- 6. ЗВУКИ (можно заменить на rbxassetid://...)
+-- 6. ЗВУКИ И МУЗЫКА
+-- Бесплатные публичные звуки из Creator Store (Roblox, ProSoundEffects,
+-- APM Music и проверенные авторы) — работают в любой игре.
+-- Если какой-то звук не загрузится, клиент сам подставит запасной (SoundFallback).
 -- =====================================================================
 Config.Sounds = {
+	Lay = "rbxassetid://15675055424", -- Roblox UI Cute Pop
+	Cluck = "rbxassetid://77584650945481", -- chicken cluck
+	Collect = "rbxassetid://9116394545", -- мягкий волшебный перезвон
+	Block = "rbxassetid://9125874628", -- камень встаёт на место
+	TierUp = "rbxassetid://1839901345", -- APM Powered Up Chimes
+	Sale = "rbxassetid://9113728042", -- кассовый аппарат
+	Hatch = "rbxassetid://9113959343", -- треск скорлупы
+	Finale = "rbxassetid://1836473422", -- APM Victory Fanfare Sting
+	Rebirth = "rbxassetid://1841822723", -- APM Egyptian Mirage (sting)
+	Button = "rbxassetid://15675059323", -- Roblox UI Bright Click
+	Open = "rbxassetid://15674975792", -- Roblox UI Whoosh
+	Step = "rbxassetid://9126073001", -- звонкий «динь»
+	Error = "rbxassetid://15675032796", -- Roblox UI Small Click
+	ChickenAmbience = "rbxassetid://9112824481", -- курятник (фон у гнезда)
+	Fountain = "rbxassetid://9119293555", -- журчание фонтана
+}
+
+-- Встроенные звуки клиента Roblox: всегда доступны, используются как запасные.
+Config.SoundFallback = {
 	Lay = "rbxasset://sounds/electronicpingshort.wav",
+	Cluck = "rbxasset://sounds/electronicpingshort.wav",
 	Collect = "rbxasset://sounds/clickfast.wav",
 	Block = "rbxasset://sounds/collide.wav",
+	TierUp = "rbxasset://sounds/victory.wav",
 	Sale = "rbxasset://sounds/electronicpingshort.wav",
+	Hatch = "rbxasset://sounds/clickfast.wav",
 	Finale = "rbxasset://sounds/victory.wav",
-	Button = "rbxasset://sounds/button.wav",
 	Rebirth = "rbxasset://sounds/victory.wav",
+	Button = "rbxasset://sounds/button.wav",
+	Open = "rbxasset://sounds/swoosh.wav",
+	Step = "rbxasset://sounds/electronicpingshort.wav",
+	Error = "rbxasset://sounds/button.wav",
+}
+
+-- Фоновая музыка (APM Music, бесплатная для игр Roblox). Играет по кругу.
+Config.Music = {
+	Volume = 0.22,
+	Playlist = {
+		"rbxassetid://1836357161", -- Sand Dance
+		"rbxassetid://1847818444", -- Egyptian Gold A
+		"rbxassetid://1836787378", -- Trade Routes
+	},
 }
 
 Config.Map = {

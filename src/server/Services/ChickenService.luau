@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local GameData = require(ReplicatedStorage.Shared.GameData)
 
 local ChickenService = {}
@@ -27,16 +28,8 @@ local function nestRoot(session: any, key: string): CFrame
 	return CFrame.new(nest.Position + Vector3.new(0, 1.0, 0)) * session.Plot.CFrame.Rotation
 end
 
-local function playSoundAt(part: BasePart, soundId: string, volume: number)
-	local sound = Instance.new("Sound")
-	sound.SoundId = soundId
-	sound.Volume = volume
-	sound.RollOffMaxDistance = 120
-	sound.Parent = part
-	sound:Play()
-	task.delay(4, function()
-		sound:Destroy()
-	end)
+local function playSoundAt(part: BasePart, name: string, volume: number)
+	Sounds.Play(name, volume, part, 0.9 + math.random() * 0.2)
 end
 
 function ChickenService.HeirSlotCount(session: any): number
@@ -121,6 +114,25 @@ local function refreshNestPrompt(session: any, key: string)
 		prompt.Enabled = count > 0
 		prompt.ActionText = string.format("Собрать яйца (%d)", count)
 	end
+	-- Подсветка гнезда и счётчик яиц над ним
+	local ring = nest:FindFirstChild("ReadyRing") :: BasePart?
+	if ring then
+		local count = #session.NestEggs[key]
+		ring.Transparency = count > 0 and 0.55 or 1
+		local fx = ring:FindFirstChild("ReadySparkle") :: ParticleEmitter?
+		if fx then
+			fx.Enabled = count > 0
+		end
+	end
+	local gui = nest:FindFirstChild("EggCount") :: BillboardGui?
+	if gui then
+		local count = #session.NestEggs[key]
+		gui.Enabled = count > 0
+		local label = gui:FindFirstChild("Count", true) :: TextLabel?
+		if label then
+			label.Text = string.format("🥚 x%d", count)
+		end
+	end
 end
 
 local function nestSpotCFrame(session: any, key: string, index: number): CFrame
@@ -189,7 +201,8 @@ local function layEgg(session: any, key: string)
 	end
 	data.EggsLaid += 1
 
-	playSoundAt(nestPart(session, key), Config.Sounds.Lay, 0.5)
+	playSoundAt(nestPart(session, key), "Lay", 0.5)
+	playSoundAt(nestPart(session, key), "Cluck", 0.7)
 
 	if session.Owns.Auto_Collect and addToInventory(session, egg) then
 		S.Players.Fx(session.Player, "EggCollected", { Count = 1, Rarity = egg.Rarity })
@@ -225,7 +238,12 @@ function ChickenService.Collect(session: any, key: string): (boolean, string?)
 	if collected == 0 then
 		return false, "Рюкзак полон (" .. Config.Inventory.MaxEggs .. "). Продайте или освободите место."
 	end
-	playSoundAt(nestPart(session, key), Config.Sounds.Collect, 0.6)
+	playSoundAt(nestPart(session, key), "Collect", 0.6)
+	local ring = nestPart(session, key):FindFirstChild("ReadyRing")
+	local fx = ring and ring:FindFirstChild("ReadySparkle") :: ParticleEmitter?
+	if fx then
+		fx:Emit(30)
+	end
 	S.Players.Fx(session.Player, "EggCollected", { Count = collected })
 	return true, string.format("Собрано яиц: %d", collected)
 end
@@ -332,10 +350,7 @@ function ChickenService.Cleanup(session: any)
 		session.NestEggs[key] = {}
 		destroyModel(session, key)
 		if session.Plot then
-			local prompt = nestPart(session, key):FindFirstChild("CollectPrompt") :: ProximityPrompt?
-			if prompt then
-				prompt.Enabled = false
-			end
+			refreshNestPrompt(session, key)
 		end
 	end
 	if session.Plot then
@@ -579,6 +594,11 @@ function ChickenService.Start()
 			end
 		end
 	end)
+end
+
+-- Мгновенная кладка основной курицы (первое яйцо в обучении).
+function ChickenService.LayNow(session: any)
+	layEgg(session, "main")
 end
 
 -- Для отладки в Studio: мгновенная кладка.
