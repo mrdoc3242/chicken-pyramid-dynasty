@@ -571,6 +571,9 @@ local function renderPlant(arg: any?)
 				end
 			end })
 			Theme.SetEnabled(b, not locked)
+			if crop == Config.Crops[1] then
+				tag(b, "Tut_PlantButton") -- сюда указывает Клуша в обучении
+			end
 		end
 		local all = Theme.Button({ Text = string.format("На все (%d)", empty), Color = C.Teal, Size = UDim2.fromOffset(120, 40), Position = UDim2.new(1, -130, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
 			if act("Plant", { All = true, Crop = crop.Id, Fertilize = plantFertilize }) then
@@ -1301,6 +1304,17 @@ end
 function Windows.IsOpen(name: string): boolean
 	local w = windows[name]
 	return w ~= nil and w.IsOpen()
+end
+
+-- Прямоугольники открытых окон на экране (для обучения: не закрывать их карточкой).
+function Windows.OpenFrames(): { Frame }
+	local out = {}
+	for _, w in windows do
+		if w.IsOpen() then
+			table.insert(out, w.Frame)
+		end
+	end
+	return out
 end
 
 function Windows.CloseAll()

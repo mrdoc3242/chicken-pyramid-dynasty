@@ -60,7 +60,7 @@ function Scene.Hen(parent: Instance, cf: CFrame, scale: number, hat: boolean?, c
 		ball(m, head * CFrame.new(0, 0.62 * k, i * 0.22 * k), Vector3.new(0.18, 0.42, 0.3) * k, Color3.fromRGB(232, 52, 52))
 	end
 	-- клюв и бородка
-	part(m, { ClassName = "WedgePart", CFrame = head * CFrame.new(0, -0.05 * k, -0.68 * k) * CFrame.Angles(math.rad(-90), 0, 0), Size = Vector3.new(0.38, 0.4, 0.22) * k, Color = Color3.fromRGB(255, 170, 40) })
+	ball(m, head * CFrame.new(0, -0.06 * k, -0.62 * k), Vector3.new(0.34, 0.24, 0.42) * k, Color3.fromRGB(255, 170, 40))
 	ball(m, head * CFrame.new(0, -0.38 * k, -0.52 * k), Vector3.new(0.22, 0.34, 0.2) * k, Color3.fromRGB(232, 52, 52))
 	-- глаза с бликом и румянец
 	for _, s in { -1, 1 } do

@@ -140,6 +140,9 @@ local STEPS: { Step } = {
 	},
 	{
 		Icon = "🌱",
+		Gui = function()
+			return tagged("Tut_PlantButton")
+		end,
 		Title = "Посадите новую культуру",
 		Text = "Нажмите <b>E</b> у пустой грядки и выберите культуру. Посадка тратит 1 единицу урожая из амбара — так пшеница даёт ещё больше пшеницы. Удобрение 🌱 удваивает урожай.",
 		World = function()
@@ -422,6 +425,77 @@ local function placePortrait()
 	portrait.Position = UDim2.fromOffset(pos.X - 26, pos.Y + size.Y + 10)
 end
 
+-- Карточка не должна закрывать открытое окно и то, на что показывает стрелка.
+-- Если окно открыто, Клуша говорит коротко (без длинного текста) и отходит в сторону.
+local compact = false
+local function setCompact(on: boolean)
+	if compact == on then
+		return
+	end
+	compact = on
+	bodyLabel.Visible = not on
+	cardFrame.Size = UDim2.fromOffset(if on then 420 else 620, 0)
+	local st = STEPS[stepIndex]
+	waitLabel.Visible = (not on) and st ~= nil and st.Manual ~= true
+	skipAllButton.Visible = (not on) and stepIndex < #STEPS
+end
+
+local function overlap(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): number
+	local w = math.min(ax + aw, bx + bw) - math.max(ax, bx)
+	local h = math.min(ay + ah, by + bh) - math.max(ay, by)
+	if w <= 0 or h <= 0 then
+		return 0
+	end
+	return w * h
+end
+
+local function avoidOverlap(target: { number }?)
+	local s = overlayScale.Scale
+	local screen = layer.AbsoluteSize / s
+	local rects: { { number } } = {}
+	for _, frame in Windows.OpenFrames() do
+		local p = frame.AbsolutePosition / s
+		local z = frame.AbsoluteSize / s
+		table.insert(rects, { p.X, p.Y, z.X, z.Y })
+	end
+	setCompact(#rects > 0)
+	if #rects == 0 and not target then
+		return
+	end
+	-- карточка вместе с Клушей (она торчит слева и снизу)
+	local size = cardFrame.AbsoluteSize / s
+	local cw, ch = size.X + 30, size.Y + 40
+	local W, H = screen.X, screen.Y
+	local candidates = {
+		{ (W - cw) / 2 + 26, 76 },
+		{ (W - cw) / 2 + 26, H - ch - 10 },
+		{ 36, H - ch - 10 },
+		{ W - cw + 16, H - ch - 10 },
+		{ 36, 76 },
+		{ W - cw + 16, 76 },
+		{ 36, (H - ch) / 2 },
+		{ W - cw + 16, (H - ch) / 2 },
+	}
+	local best, bestScore = nil, math.huge
+	for i, c in candidates do
+		local x, y = c[1] - 26, c[2]
+		local score = i -- при равенстве — привычные места
+		if target then
+			score += overlap(x, y, cw, ch, target[1] - 20, target[2] - 50, target[3] + 40, target[4] + 100) * 100
+		end
+		for _, r in rects do
+			score += overlap(x, y, cw, ch, r[1], r[2], r[3], r[4])
+		end
+		if score < bestScore then
+			best, bestScore = c, score
+		end
+	end
+	if best then
+		cardFrame.AnchorPoint = Vector2.new(0, 0)
+		cardFrame.Position = UDim2.fromOffset(best[1], best[2])
+	end
+end
+
 local function updateSpotlight()
 	if not active then
 		return
@@ -448,6 +522,8 @@ local function updateSpotlight()
 			cardFrame.AnchorPoint = Vector2.new(0.5, 0)
 			cardFrame.Position = UDim2.new(0.5, 0, 0, 76)
 		end
+		avoidOverlap(nil)
+		placePortrait()
 		return
 	end
 	local t = target :: GuiObject
@@ -486,6 +562,8 @@ local function updateSpotlight()
 		arrow.Position = UDim2.fromOffset(cx, y + h + 30 - bob)
 	end
 	placeCard(y + h / 2, H)
+	avoidOverlap({ x, y, w, h })
+	placePortrait()
 end
 
 -- ---------------------------------------------------------------------
@@ -532,10 +610,10 @@ local function showStep(index: number)
 	TweenService:Create(progressFill, TweenInfo.new(0.3), { Size = UDim2.fromScale(index / #STEPS, 1) }):Play()
 	nextButton.Visible = step.Manual == true
 	nextButton.Text = step.NextText or "Дальше ›"
-	waitLabel.Visible = step.Manual ~= true
+	waitLabel.Visible = step.Manual ~= true and not compact
 	skipStepButton.Visible = step.Manual ~= true
 	skipAllButton.Text = index == #STEPS and "" or "Пропустить обучение"
-	skipAllButton.Visible = index < #STEPS
+	skipAllButton.Visible = index < #STEPS and not compact
 
 	local scale = cardFrame:FindFirstChildOfClass("UIScale") :: UIScale
 	scale.Scale = 0.85
