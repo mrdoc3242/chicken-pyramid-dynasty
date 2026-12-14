@@ -54,6 +54,7 @@ type Step = {
 	Title: string,
 	Text: string,
 	Manual: boolean?,
+	Short: string?, -- короткая подсказка, когда открыто окно и Клуша стоит в углу
 	NextText: string?,
 	Gui: (() -> GuiObject?)?,
 	World: (() -> Instance?)?,
@@ -144,6 +145,7 @@ local STEPS: { Step } = {
 			return tagged("Tut_PlantButton")
 		end,
 		Title = "Посадите новую культуру",
+		Short = "Нажмите <b>«Посадить»</b> у пшеницы — стрелка показывает кнопку. Удобрение 🌱 удваивает урожай.",
 		Text = "Нажмите <b>E</b> у пустой грядки и выберите культуру. Посадка тратит 1 единицу урожая из амбара — так пшеница даёт ещё больше пшеницы. Удобрение 🌱 удваивает урожай.",
 		World = function()
 			return plotFind("Field_1")
@@ -165,6 +167,7 @@ local STEPS: { Step } = {
 	{
 		Icon = "🏭",
 		Title = "Сделайте корм",
+		Short = "Выберите <b>«Корм для кур»</b> и запустите производство. Готовый товар заберите с полки.",
 		Text = "Корм для кур делают на <b>кормовом заводе</b> из пшеницы и кукурузы. Подойдите к нему, нажмите <b>E</b> и выберите «Корм для кур». Готовый товар заберите с полки.",
 		World = function()
 			return plotFind("Building_FeedMill")
@@ -177,6 +180,7 @@ local STEPS: { Step } = {
 	{
 		Icon = "📋",
 		Title = "Доска заказов",
+		Short = "Это окно заказов. Здесь видно, что просят жители и сколько заплатят.",
 		Text = "Жители заказывают товары с вашей фермы и платят монетами и опытом. Нажмите кнопку <b>«Заказы»</b>.",
 		Gui = function()
 			return Hud.Get("Orders")
@@ -188,6 +192,7 @@ local STEPS: { Step } = {
 	{
 		Icon = "🚚",
 		Title = "Как выполнить заказ",
+		Short = "Зелёные цифры — товар есть, красные — ещё нужно сделать. Когда всего хватает, жмите <b>«Отправить»</b>.",
 		Text = "Зелёные цифры — товар уже есть в амбаре, красные — ещё нужно вырастить или сделать. Когда всего хватает, нажмите <b>«Отправить»</b>. Неподходящий заказ можно отклонить 🗑.",
 		Manual = true,
 		NextText = "Понятно ›",
@@ -426,16 +431,20 @@ local function placePortrait()
 end
 
 -- Карточка не должна закрывать открытое окно и то, на что показывает стрелка.
--- Если окно открыто, Клуша говорит коротко (без длинного текста) и отходит в сторону.
+-- Если окно открыто, Клуша отходит в сторону и даёт короткую подсказку.
 local compact = false
 local function setCompact(on: boolean)
 	if compact == on then
 		return
 	end
 	compact = on
-	bodyLabel.Visible = not on
-	cardFrame.Size = UDim2.fromOffset(if on then 420 else 620, 0)
+	cardFrame.Size = UDim2.fromOffset(if on then 500 else 620, 0)
 	local st = STEPS[stepIndex]
+	if st then
+		bodyLabel.Text = if on then st.Short or st.Text else st.Text
+		bodyLabel.MaxVisibleGraphemes = -1
+	end
+	bodyLabel.TextSize = if on then (if Theme.IsTouch then 17 else 15) else (if Theme.IsTouch then 19 else 17)
 	waitLabel.Visible = (not on) and st ~= nil and st.Manual ~= true
 	skipAllButton.Visible = (not on) and stepIndex < #STEPS
 end
@@ -585,7 +594,7 @@ local function showStep(index: number)
 	enterData = enterData or {}
 	stepLabel.Text = string.format("ОБУЧЕНИЕ · ШАГ %d ИЗ %d", index, #STEPS)
 	titleLabel.Text = step.Title
-	bodyLabel.Text = step.Text
+	bodyLabel.Text = if compact then step.Short or step.Text else step.Text
 	typeToken += 1
 	local myType = typeToken
 	bodyLabel.MaxVisibleGraphemes = 0
