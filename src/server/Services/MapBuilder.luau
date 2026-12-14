@@ -329,7 +329,7 @@ local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
 		return cf * CFrame.new(v)
 	end
 
-	make("Part", { Name = "Base", Size = Vector3.new(size, 2, size), CFrame = cf * CFrame.new(0, -1, 0), Color = Color3.fromRGB(104, 172, 78), Material = Enum.Material.Grass }, plot)
+	make("Part", { Name = "Base", Size = Vector3.new(size, 2, size), CFrame = cf * CFrame.new(0, -1, 0), Color = Color3.fromRGB(106, 178, 70), Material = Enum.Material.Grass }, plot)
 	make("Part", { Name = "Border", Size = Vector3.new(size + 2, 1.6, size + 2), CFrame = cf * CFrame.new(0, -1.3, 0), Color = Color3.fromRGB(130, 100, 64), Material = Enum.Material.Ground }, plot)
 	make("Part", { Name = "PlotPath", Size = Vector3.new(9, 0.3, 84), CFrame = cf * CFrame.new(0, 0.1, -12), Color = Color3.fromRGB(196, 164, 116), Material = Enum.Material.Ground, CanCollide = false }, plot)
 	make("Part", { Name = "BackPath", Size = Vector3.new(96, 0.3, 6), CFrame = cf * CFrame.new(0, 0.1, 32), Color = Color3.fromRGB(196, 164, 116), Material = Enum.Material.Ground, CanCollide = false }, plot)
@@ -414,8 +414,8 @@ local function buildSquare(parent: Instance): Model
 		Name = "Obelisk",
 		Size = Vector3.new(3, 14, 3),
 		CFrame = CFrame.new(0, 9, 0),
-		Color = Color3.fromRGB(255, 200, 60),
-		Material = Enum.Material.Foil,
+		Color = Color3.fromRGB(238, 228, 208),
+		Material = Enum.Material.Marble,
 	}, square)
 	local emitter = make("ParticleEmitter", {
 		Name = "Sparkle",
@@ -454,8 +454,8 @@ local function buildSquare(parent: Instance): Model
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(0.6, 19, 19),
 		CFrame = CFrame.new(0, 2.7, 0) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(255, 200, 70),
-		Material = Enum.Material.Foil,
+		Color = Color3.fromRGB(214, 206, 192),
+		Material = Enum.Material.Marble,
 		CanCollide = false,
 	}, square)
 	local fountainSound = Sounds.Make("Fountain", 0.35, square:FindFirstChild("FountainWater"))

@@ -409,4 +409,16 @@ Config.Map = {
 	ExistingMapName = "HenHavenFarmMap",
 }
 
+-- Графика: смена дня и ночи, живность вокруг игрока.
+Config.Graphics = {
+	DayNight = true, -- false = всегда солнечный день (FixedClockTime)
+	FixedClockTime = 14.5,
+	DayMinutes = 16, -- сколько реальных минут длится день (06:00–19:30)
+	NightMinutes = 4, -- и ночь (19:30–06:00), ночь короче и остаётся светлой
+	Butterflies = 10,
+	Birds = 6,
+	LampsOnAt = 18.6, -- фонари зажигаются вечером…
+	LampsOffAt = 6.4, -- …и гаснут утром
+}
+
 return Config
