@@ -39,6 +39,8 @@ local nextButton: TextButton
 local skipStepButton: TextButton
 local skipAllButton: TextButton
 local iconBadge: Frame
+local portrait: Frame
+local typeToken = 0
 
 local active = false
 local stepIndex = 0
@@ -52,6 +54,7 @@ type Step = {
 	Title: string,
 	Text: string,
 	Manual: boolean?,
+	Short: string?, -- короткая подсказка, когда открыто окно и Клуша стоит в углу
 	NextText: string?,
 	Gui: (() -> GuiObject?)?,
 	World: (() -> Instance?)?,
@@ -117,8 +120,8 @@ end
 local STEPS: { Step } = {
 	{
 		Icon = "🌻",
-		Title = "Добро пожаловать в Hen Haven!",
-		Text = "Это ваша ферма. Выращивайте урожай, ухаживайте за животными, стройте мастерские и выполняйте заказы жителей. Растите уровень и сделайте ферму самой уютной на сервере!\n\nПокажем всё за минуту.",
+		Title = "Ко-ко! Я Клуша",
+		Text = "Добро пожаловать в Hen Haven! Это <b>ваша ферма</b>. Здесь выращивают урожай, ухаживают за животными, строят мастерские и выполняют заказы соседей.\n\nЯ покажу, что и куда нажимать. Это займёт минутку!",
 		Manual = true,
 		NextText = "Поехали! ›",
 	},
@@ -138,7 +141,11 @@ local STEPS: { Step } = {
 	},
 	{
 		Icon = "🌱",
+		Gui = function()
+			return tagged("Tut_PlantButton")
+		end,
 		Title = "Посадите новую культуру",
+		Short = "Нажмите <b>«Посадить»</b> у пшеницы — стрелка показывает кнопку. Удобрение 🌱 удваивает урожай.",
 		Text = "Нажмите <b>E</b> у пустой грядки и выберите культуру. Посадка тратит 1 единицу урожая из амбара — так пшеница даёт ещё больше пшеницы. Удобрение 🌱 удваивает урожай.",
 		World = function()
 			return plotFind("Field_1")
@@ -160,6 +167,7 @@ local STEPS: { Step } = {
 	{
 		Icon = "🏭",
 		Title = "Сделайте корм",
+		Short = "Выберите <b>«Корм для кур»</b> и запустите производство. Готовый товар заберите с полки.",
 		Text = "Корм для кур делают на <b>кормовом заводе</b> из пшеницы и кукурузы. Подойдите к нему, нажмите <b>E</b> и выберите «Корм для кур». Готовый товар заберите с полки.",
 		World = function()
 			return plotFind("Building_FeedMill")
@@ -172,6 +180,7 @@ local STEPS: { Step } = {
 	{
 		Icon = "📋",
 		Title = "Доска заказов",
+		Short = "Это окно заказов. Здесь видно, что просят жители и сколько заплатят.",
 		Text = "Жители заказывают товары с вашей фермы и платят монетами и опытом. Нажмите кнопку <b>«Заказы»</b>.",
 		Gui = function()
 			return Hud.Get("Orders")
@@ -183,6 +192,7 @@ local STEPS: { Step } = {
 	{
 		Icon = "🚚",
 		Title = "Как выполнить заказ",
+		Short = "Зелёные цифры — товар есть, красные — ещё нужно сделать. Когда всего хватает, жмите <b>«Отправить»</b>.",
 		Text = "Зелёные цифры — товар уже есть в амбаре, красные — ещё нужно вырастить или сделать. Когда всего хватает, нажмите <b>«Отправить»</b>. Неподходящий заказ можно отклонить 🗑.",
 		Manual = true,
 		NextText = "Понятно ›",
@@ -246,7 +256,7 @@ local STEPS: { Step } = {
 	{
 		Icon = "❓",
 		Title = "Всё готово!",
-		Text = "Если что-то забудете — нажмите <b>«Помощь»</b>, и обучение откроется снова. Удачи на ферме!",
+		Text = "Если что-то забудете — нажмите <b>«Помощь»</b>, и я прибегу снова. Удачи на ферме, ко-ко!",
 		Manual = true,
 		NextText = "Начать игру ✔",
 		Gui = function()
@@ -413,10 +423,93 @@ local function placeCard(targetCenterY: number?, screenH: number)
 	end
 end
 
+local function placePortrait()
+	local s = overlayScale.Scale
+	local pos = cardFrame.AbsolutePosition / s
+	local size = cardFrame.AbsoluteSize / s
+	portrait.Position = UDim2.fromOffset(pos.X - 26, pos.Y + size.Y + 10)
+end
+
+-- Карточка не должна закрывать открытое окно и то, на что показывает стрелка.
+-- Если окно открыто, Клуша отходит в сторону и даёт короткую подсказку.
+local compact = false
+local function setCompact(on: boolean)
+	if compact == on then
+		return
+	end
+	compact = on
+	cardFrame.Size = UDim2.fromOffset(if on then 500 else 620, 0)
+	local st = STEPS[stepIndex]
+	if st then
+		bodyLabel.Text = if on then st.Short or st.Text else st.Text
+		bodyLabel.MaxVisibleGraphemes = -1
+	end
+	bodyLabel.TextSize = if on then (if Theme.IsTouch then 17 else 15) else (if Theme.IsTouch then 19 else 17)
+	waitLabel.Visible = (not on) and st ~= nil and st.Manual ~= true
+	skipAllButton.Visible = (not on) and stepIndex < #STEPS
+end
+
+local function overlap(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): number
+	local w = math.min(ax + aw, bx + bw) - math.max(ax, bx)
+	local h = math.min(ay + ah, by + bh) - math.max(ay, by)
+	if w <= 0 or h <= 0 then
+		return 0
+	end
+	return w * h
+end
+
+local function avoidOverlap(target: { number }?)
+	local s = overlayScale.Scale
+	local screen = layer.AbsoluteSize / s
+	local rects: { { number } } = {}
+	for _, frame in Windows.OpenFrames() do
+		local p = frame.AbsolutePosition / s
+		local z = frame.AbsoluteSize / s
+		table.insert(rects, { p.X, p.Y, z.X, z.Y })
+	end
+	setCompact(#rects > 0)
+	if #rects == 0 and not target then
+		return
+	end
+	-- карточка вместе с Клушей (она торчит слева и снизу)
+	local size = cardFrame.AbsoluteSize / s
+	local cw, ch = size.X + 30, size.Y + 40
+	local W, H = screen.X, screen.Y
+	local candidates = {
+		{ (W - cw) / 2 + 26, 76 },
+		{ (W - cw) / 2 + 26, H - ch - 10 },
+		{ 36, H - ch - 10 },
+		{ W - cw + 16, H - ch - 10 },
+		{ 36, 76 },
+		{ W - cw + 16, 76 },
+		{ 36, (H - ch) / 2 },
+		{ W - cw + 16, (H - ch) / 2 },
+	}
+	local best, bestScore = nil, math.huge
+	for i, c in candidates do
+		local x, y = c[1] - 26, c[2]
+		local score = i -- при равенстве — привычные места
+		if target then
+			score += overlap(x, y, cw, ch, target[1] - 20, target[2] - 50, target[3] + 40, target[4] + 100) * 100
+		end
+		for _, r in rects do
+			score += overlap(x, y, cw, ch, r[1], r[2], r[3], r[4])
+		end
+		if score < bestScore then
+			best, bestScore = c, score
+		end
+	end
+	if best then
+		cardFrame.AnchorPoint = Vector2.new(0, 0)
+		cardFrame.Position = UDim2.fromOffset(best[1], best[2])
+	end
+end
+
 local function updateSpotlight()
 	if not active then
 		return
 	end
+	placePortrait()
 	local step = STEPS[stepIndex]
 	if not step then
 		return
@@ -438,6 +531,8 @@ local function updateSpotlight()
 			cardFrame.AnchorPoint = Vector2.new(0.5, 0)
 			cardFrame.Position = UDim2.new(0.5, 0, 0, 76)
 		end
+		avoidOverlap(nil)
+		placePortrait()
 		return
 	end
 	local t = target :: GuiObject
@@ -476,6 +571,8 @@ local function updateSpotlight()
 		arrow.Position = UDim2.fromOffset(cx, y + h + 30 - bob)
 	end
 	placeCard(y + h / 2, H)
+	avoidOverlap({ x, y, w, h })
+	placePortrait()
 end
 
 -- ---------------------------------------------------------------------
@@ -497,15 +594,35 @@ local function showStep(index: number)
 	enterData = enterData or {}
 	stepLabel.Text = string.format("ОБУЧЕНИЕ · ШАГ %d ИЗ %d", index, #STEPS)
 	titleLabel.Text = step.Title
-	bodyLabel.Text = step.Text
+	bodyLabel.Text = if compact then step.Short or step.Text else step.Text
+	typeToken += 1
+	local myType = typeToken
+	bodyLabel.MaxVisibleGraphemes = 0
+	task.spawn(function()
+		local shown = 0
+		while myType == typeToken do
+			shown += 2
+			bodyLabel.MaxVisibleGraphemes = shown
+			if shown >= (utf8.len(bodyLabel.ContentText) or 0) then
+				bodyLabel.MaxVisibleGraphemes = -1
+				return
+			end
+			task.wait(0.016)
+		end
+	end)
+	local bob = portrait:FindFirstChildOfClass("UIScale")
+	if bob then
+		bob.Scale = 0.9
+		TweenService:Create(bob, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end
 	;(iconBadge:FindFirstChild("Glyph") :: TextLabel).Text = step.Icon
 	TweenService:Create(progressFill, TweenInfo.new(0.3), { Size = UDim2.fromScale(index / #STEPS, 1) }):Play()
 	nextButton.Visible = step.Manual == true
 	nextButton.Text = step.NextText or "Дальше ›"
-	waitLabel.Visible = step.Manual ~= true
+	waitLabel.Visible = step.Manual ~= true and not compact
 	skipStepButton.Visible = step.Manual ~= true
 	skipAllButton.Text = index == #STEPS and "" or "Пропустить обучение"
-	skipAllButton.Visible = index < #STEPS
+	skipAllButton.Visible = index < #STEPS and not compact
 
 	local scale = cardFrame:FindFirstChildOfClass("UIScale") :: UIScale
 	scale.Scale = 0.85
@@ -639,7 +756,7 @@ local function build()
 		Name = "Card",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(500, 0),
+		Size = UDim2.fromOffset(620, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = C.Bg,
 		BackgroundTransparency = 0.02,
@@ -653,7 +770,7 @@ local function build()
 	Theme.New("UIPadding", {
 		PaddingTop = UDim.new(0, 14),
 		PaddingBottom = UDim.new(0, 14),
-		PaddingLeft = UDim.new(0, 16),
+		PaddingLeft = UDim.new(0, 140),
 		PaddingRight = UDim.new(0, 16),
 		Parent = cardFrame,
 	})
@@ -747,6 +864,59 @@ local function build()
 			showStep(stepIndex + 1)
 		end,
 	})
+	-- Клуша: курочка-помощница, стоит у левого края карточки
+	portrait = Theme.New("Frame", {
+		Name = "Tutor",
+		AnchorPoint = Vector2.new(0, 1),
+		Size = UDim2.fromOffset(170, 200),
+		BackgroundTransparency = 1,
+		ZIndex = 115,
+		Parent = layer,
+	})
+	Theme.New("UIScale", { Parent = portrait })
+	local halo = Theme.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -26),
+		Size = UDim2.fromOffset(150, 150),
+		BackgroundColor3 = Color3.fromRGB(255, 226, 120),
+		ZIndex = 115,
+		Parent = portrait,
+	})
+	Theme.Corner(halo, 75)
+	Theme.Stroke(halo, Color3.fromRGB(255, 255, 255), 5, 0)
+	Theme.Gradient(halo, Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 190, 80))
+	local view = Theme.New("ViewportFrame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -18),
+		Size = UDim2.fromOffset(190, 200),
+		BackgroundTransparency = 1,
+		ZIndex = 116,
+		Parent = portrait,
+	})
+	local ok, Scene = pcall(function()
+		return require(game:GetService("ReplicatedFirst"):WaitForChild("First"):WaitForChild("Scene")) :: any
+	end)
+	if ok and Scene then
+		Scene.MountTutor(view)
+	else
+		Theme.Label({ Text = "🐔", Size = UDim2.fromScale(1, 0.8), Parent = view, ZIndex = 116 })
+	end
+	local nameTag = Theme.Label({
+		Text = "Клуша",
+		Font = Theme.FontBlack,
+		TextColor3 = Color3.new(1, 1, 1),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, 0),
+		Size = UDim2.fromOffset(120, 34),
+		MaxTextSize = 20,
+		ZIndex = 117,
+		Parent = portrait,
+	})
+	nameTag.BackgroundTransparency = 0
+	nameTag.BackgroundColor3 = Color3.fromRGB(226, 72, 60)
+	Theme.Corner(nameTag, 17)
+	Theme.Stroke(nameTag, Color3.fromRGB(255, 255, 255), 3, 0)
+
 	nextButton = Theme.Button({
 		Text = "Дальше ›",
 		Color = C.Green,
@@ -778,7 +948,13 @@ function Tutorial.Init(app: any, hud: any, windows: any, overlayGui: ScreenGui, 
 		end
 		checked = true
 		if state.TutorialDone ~= true then
-			task.delay(2.5, function()
+			task.spawn(function()
+				-- сначала игрок закрывает приветствие кнопкой «Играть!»
+				local deadline = os.clock() + 120
+				while not player:GetAttribute("CP_Played") and os.clock() < deadline do
+					task.wait(0.25)
+				end
+				task.wait(1.2)
 				if not active then
 					Tutorial.Start(false)
 				end

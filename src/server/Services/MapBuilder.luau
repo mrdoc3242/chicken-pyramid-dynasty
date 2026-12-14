@@ -253,6 +253,22 @@ local function buildBarn(parent: Instance, cf: CFrame): BasePart
 	return body
 end
 
+-- Табличка с именем: заголовок, имя (крупно, всегда влезает) и строка-инфо.
+-- Отступы по краям нужны, потому что TextScaled у жирных шрифтов слегка вылезает за рамку.
+local function nameSign(partInst: BasePart, title: string, name: string, accent: Color3): (SurfaceGui, TextLabel, TextLabel)
+	local gui = make("SurfaceGui", { Name = "Gui", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud, PixelsPerStud = 50, LightInfluence = 0.3, MaxDistance = 220 }, partInst)
+	local board = make("Frame", { Name = "Board", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(252, 240, 210), BorderSizePixel = 0 }, gui)
+	make("UICorner", { CornerRadius = UDim.new(0.12, 0) }, board)
+	make("UIStroke", { Color = Color3.fromRGB(120, 76, 40), Thickness = 8 }, board)
+	make("UIPadding", { PaddingLeft = UDim.new(0.08, 0), PaddingRight = UDim.new(0.08, 0), PaddingTop = UDim.new(0.06, 0), PaddingBottom = UDim.new(0.06, 0) }, board)
+	local banner = make("TextLabel", { Name = "Title", Size = UDim2.fromScale(1, 0.26), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextScaled = true, TextColor3 = accent, Text = title }, board)
+	make("UITextSizeConstraint", { MaxTextSize = 60 }, banner)
+	local owner = make("TextLabel", { Name = "OwnerName", Size = UDim2.fromScale(1, 0.44), Position = UDim2.fromScale(0, 0.27), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextScaled = true, TextColor3 = Color3.fromRGB(96, 52, 22), Text = name }, board)
+	make("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Thickness = 3 }, owner)
+	local info = make("TextLabel", { Name = "Info", Size = UDim2.fromScale(1, 0.26), Position = UDim2.fromScale(0, 0.73), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextScaled = true, TextColor3 = Color3.fromRGB(150, 90, 50), Text = "" }, board)
+	return gui, owner, info
+end
+
 -- Лавка у дороги: прилавок с 6 местами для товаров.
 local function buildStall(parent: Instance, cf: CFrame): (Model, { BasePart })
 	local stall = make("Model", { Name = "Stall" }, parent)
@@ -268,9 +284,8 @@ local function buildStall(parent: Instance, cf: CFrame): (Model, { BasePart })
 		local x = -width / 2 - 1 + (i * 2 + 1) * (width + 2) / 10
 		make("Part", { Name = "Stripe", Size = Vector3.new((width + 2) / 10, 0.52, 6.52), CFrame = cf * CFrame.new(0, 10.2, 0.4) * CFrame.Angles(math.rad(-10), 0, 0) * CFrame.new(x, 0.02, 0), Color = Color3.fromRGB(250, 244, 230), Material = Enum.Material.Fabric, CanCollide = false }, stall)
 	end
-	local signPart = make("Part", { Name = "SignBoard", Size = Vector3.new(10, 2, 0.3), CFrame = cf * CFrame.new(0, 8.2, -0.6), Color = Color3.fromRGB(250, 240, 220) }, stall)
-	local gui = make("SurfaceGui", { Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud, PixelsPerStud = 40, LightInfluence = 0 }, signPart)
-	make("TextLabel", { Name = "OwnerName", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextScaled = true, TextColor3 = Color3.fromRGB(120, 60, 30), Text = "ЛАВКА" }, gui)
+	local signPart = make("Part", { Name = "SignBoard", Size = Vector3.new(11, 2.8, 0.3), CFrame = cf * CFrame.new(0, 7.9, -0.6), Color = Color3.fromRGB(250, 240, 220), Material = Enum.Material.WoodPlanks }, stall)
+	nameSign(signPart, "🧺 ЛАВКА", "свободна", Color3.fromRGB(200, 70, 60))
 	local slots: { BasePart } = {}
 	local slotFolder = make("Folder", { Name = "Slots" }, stall)
 	for i = 1, Config.Stall.Slots + Config.Stall.VipExtra do
@@ -307,10 +322,8 @@ local function buildSign(parent: Instance, cf: CFrame): (BasePart, TextLabel, Te
 	for _, x in { -7, 7 } do
 		make("Part", { Name = "ArchPost", Size = Vector3.new(1.2, 12, 1.2), CFrame = cf * CFrame.new(x, 6, 0), Color = wood, Material = Enum.Material.Wood }, parent)
 	end
-	local sign = make("Part", { Name = "FarmSign", Size = Vector3.new(15.4, 3.6, 0.6), CFrame = cf * CFrame.new(0, 11, 0), Color = Color3.fromRGB(250, 236, 200), Material = Enum.Material.WoodPlanks }, parent)
-	local gui = make("SurfaceGui", { Name = "Gui", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud, PixelsPerStud = 40, LightInfluence = 0 }, sign)
-	local owner = make("TextLabel", { Name = "OwnerName", Size = UDim2.fromScale(1, 0.6), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextScaled = true, TextColor3 = Color3.fromRGB(110, 60, 26), Text = "Свободная ферма" }, gui)
-	local info = make("TextLabel", { Name = "Info", Size = UDim2.fromScale(1, 0.38), Position = UDim2.fromScale(0, 0.6), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextScaled = true, TextColor3 = Color3.fromRGB(150, 90, 50), Text = "" }, gui)
+	local sign = make("Part", { Name = "FarmSign", Size = Vector3.new(15.4, 4.6, 0.6), CFrame = cf * CFrame.new(0, 11.2, 0), Color = Color3.fromRGB(250, 236, 200), Material = Enum.Material.WoodPlanks }, parent)
+	local gui, owner, info = nameSign(sign, "🌻 ФЕРМА 🌻", "свободна", Color3.fromRGB(70, 140, 60))
 	-- копия надписи на обратной стороне (видно изнутри фермы)
 	local back = gui:Clone()
 	back.Face = Enum.NormalId.Back
@@ -329,7 +342,7 @@ local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
 		return cf * CFrame.new(v)
 	end
 
-	make("Part", { Name = "Base", Size = Vector3.new(size, 2, size), CFrame = cf * CFrame.new(0, -1, 0), Color = Color3.fromRGB(104, 172, 78), Material = Enum.Material.Grass }, plot)
+	make("Part", { Name = "Base", Size = Vector3.new(size, 2, size), CFrame = cf * CFrame.new(0, -1, 0), Color = Color3.fromRGB(106, 178, 70), Material = Enum.Material.Grass }, plot)
 	make("Part", { Name = "Border", Size = Vector3.new(size + 2, 1.6, size + 2), CFrame = cf * CFrame.new(0, -1.3, 0), Color = Color3.fromRGB(130, 100, 64), Material = Enum.Material.Ground }, plot)
 	make("Part", { Name = "PlotPath", Size = Vector3.new(9, 0.3, 84), CFrame = cf * CFrame.new(0, 0.1, -12), Color = Color3.fromRGB(196, 164, 116), Material = Enum.Material.Ground, CanCollide = false }, plot)
 	make("Part", { Name = "BackPath", Size = Vector3.new(96, 0.3, 6), CFrame = cf * CFrame.new(0, 0.1, 32), Color = Color3.fromRGB(196, 164, 116), Material = Enum.Material.Ground, CanCollide = false }, plot)
@@ -414,8 +427,8 @@ local function buildSquare(parent: Instance): Model
 		Name = "Obelisk",
 		Size = Vector3.new(3, 14, 3),
 		CFrame = CFrame.new(0, 9, 0),
-		Color = Color3.fromRGB(255, 200, 60),
-		Material = Enum.Material.Foil,
+		Color = Color3.fromRGB(238, 228, 208),
+		Material = Enum.Material.Marble,
 	}, square)
 	local emitter = make("ParticleEmitter", {
 		Name = "Sparkle",
@@ -454,8 +467,8 @@ local function buildSquare(parent: Instance): Model
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(0.6, 19, 19),
 		CFrame = CFrame.new(0, 2.7, 0) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(255, 200, 70),
-		Material = Enum.Material.Foil,
+		Color = Color3.fromRGB(214, 206, 192),
+		Material = Enum.Material.Marble,
 		CanCollide = false,
 	}, square)
 	local fountainSound = Sounds.Make("Fountain", 0.35, square:FindFirstChild("FountainWater"))
@@ -659,8 +672,8 @@ function MapBuilder.Build(): { Plots: { PlotRecord }, Square: Model }
 			StallSlots = slots,
 			OrderBoard = plot:FindFirstChild("OrderBoard") :: BasePart,
 			Sign = sign,
-			OwnerLabel = label(sign, { "Gui", "OwnerName" }),
-			SignInfo = label(sign, { "Gui", "Info" }),
+			OwnerLabel = label(sign, { "Gui", "Board", "OwnerName" }),
+			SignInfo = label(sign, { "Gui", "Board", "Info" }),
 			Gallery = plot:FindFirstChild("Gallery") :: BasePart,
 			ChickSign = plot:FindFirstChild("ChickSign") :: BasePart,
 			Spawn = (plot:FindFirstChild("SpawnPoint") :: BasePart).CFrame,

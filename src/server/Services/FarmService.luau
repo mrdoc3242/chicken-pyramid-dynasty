@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameData = require(ReplicatedStorage.Shared.GameData)
 local Decor = require(script.Parent.Decor)
+local CropModels = require(script.Parent.CropModels)
 
 local FarmService = {}
 local S: any = nil
@@ -466,55 +467,6 @@ end
 -- ---------------------------------------------------------------------
 -- Визуал грядок
 -- ---------------------------------------------------------------------
-local function cropPart(parent: Instance, cf: CFrame, size: Vector3, color: Color3, shape: Enum.PartType?)
-	local p = Instance.new("Part")
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.Size = size
-	p.CFrame = cf
-	p.Color = color
-	p.Material = Enum.Material.SmoothPlastic
-	if shape then
-		p.Shape = shape
-	end
-	p.Parent = parent
-end
-
-local function buildPlants(folder: Folder, base: CFrame, cropId: string, stage: number)
-	-- stage: 1 росток, 2 растёт, 3 созрел
-	local crop = GameData.Crop(cropId)
-	local green = Color3.fromRGB(80, 170, 70)
-	for gx = -1, 1 do
-		for gz = -1, 1 do
-			local p = base * CFrame.new(gx * 2.5, 1, gz * 2.4)
-			if stage == 1 then
-				cropPart(folder, p * CFrame.new(0, 0.35, 0), Vector3.new(0.3, 0.7, 0.3), green)
-				cropPart(folder, p * CFrame.new(0, 0.8, 0), Vector3.new(0.8, 0.25, 0.4), green, Enum.PartType.Ball)
-			else
-				local h = if stage == 2 then 1.2 else 2
-				if cropId == "Pumpkin" or cropId == "Strawberry" then
-					cropPart(folder, p * CFrame.new(0, 0.3, 0), Vector3.new(1.6, 0.5, 1.6), green, Enum.PartType.Ball)
-					if stage == 3 then
-						local size = if cropId == "Pumpkin" then Vector3.new(1.7, 1.3, 1.7) else Vector3.new(0.7, 0.8, 0.7)
-						cropPart(folder, p * CFrame.new(0.2, 0.7, 0.1), size, crop.Color, Enum.PartType.Ball)
-					end
-				elseif cropId == "Carrot" then
-					cropPart(folder, p * CFrame.new(0, h / 2, 0), Vector3.new(0.9, h, 0.5), green, Enum.PartType.Ball)
-					if stage == 3 then
-						cropPart(folder, p * CFrame.new(0, 0.15, 0), Vector3.new(0.6, 0.4, 0.6), crop.Color, Enum.PartType.Ball)
-					end
-				else
-					local color = if stage == 3 then crop.Color else green
-					cropPart(folder, p * CFrame.new(0, h / 2, 0), Vector3.new(0.35, h, 0.35), green)
-					cropPart(folder, p * CFrame.new(0, h + 0.2, 0), Vector3.new(0.6, if stage == 3 then 1 else 0.6, 0.6), color, Enum.PartType.Ball)
-				end
-			end
-		end
-	end
-end
-
 local function fieldLabel(field: BasePart): TextLabel?
 	local gui = field:FindFirstChild("Label")
 	return gui and gui:FindFirstChild("Text", true) :: TextLabel?
@@ -548,7 +500,7 @@ function FarmService.RenderField(session: any, index: number)
 		folder.Name = name
 		folder:SetAttribute("Key", key)
 		if f and f.Crop and stage > 0 then
-			buildPlants(folder, field.CFrame * CFrame.new(0, -0.5, 0), f.Crop, stage)
+			CropModels.Build(folder, field.CFrame * CFrame.new(0, 0.5, 0), f.Crop, stage)
 		end
 		folder.Parent = dyn
 	end
@@ -695,7 +647,7 @@ function FarmService.RenderSign(session: any)
 	for _, d in plot.Sign:GetDescendants() do
 		if d:IsA("TextLabel") then
 			if d.Name == "OwnerName" then
-				d.Text = (if session.Owns.VIP_Farmer then "👑 " else "") .. "Ферма " .. session.Player.DisplayName
+				d.Text = (if session.Owns.VIP_Farmer then "👑 " else "") .. session.Player.DisplayName
 			elseif d.Name == "Info" then
 				d.Text = string.format("⭐ Уровень %d   ❤ %d", data.Level, data.Likes)
 			end
@@ -707,7 +659,7 @@ function FarmService.ClearSign(plot: any)
 	for _, d in plot.Sign:GetDescendants() do
 		if d:IsA("TextLabel") then
 			if d.Name == "OwnerName" then
-				d.Text = "Свободная ферма"
+				d.Text = "свободна"
 			elseif d.Name == "Info" then
 				d.Text = ""
 			end

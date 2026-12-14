@@ -60,7 +60,7 @@ function StallService.Render(session: any)
 	folder.Parent = dyn
 	for _, d in plot.Stall:GetDescendants() do
 		if d:IsA("TextLabel") and d.Name == "OwnerName" then
-			d.Text = "Лавка " .. session.Player.DisplayName
+			d.Text = session.Player.DisplayName
 		end
 	end
 end
@@ -300,7 +300,7 @@ function StallService.Cleanup(session: any)
 	end
 	for _, d in plot.Stall:GetDescendants() do
 		if d:IsA("TextLabel") and d.Name == "OwnerName" then
-			d.Text = "ЛАВКА"
+			d.Text = "свободна"
 		end
 	end
 end

@@ -15,6 +15,7 @@ local Windows = require(Client.UI.Windows)
 local Tutorial = require(Client.UI.Tutorial)
 local Effects = require(Client.Effects)
 local Music = require(Client.Music)
+local Atmosphere = require(Client.Atmosphere)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 
 local player = Players.LocalPlayer
@@ -131,12 +132,16 @@ Tutorial.Init(App, Hud, Windows, overlay, overlayScale)
 Effects.Init(App, Hud, gui)
 Sounds.InitClient()
 Music.Init()
+Atmosphere.Init()
 
 -- ---------------------------------------------------------------------
 -- Сетевые события
 -- ---------------------------------------------------------------------
 Remotes.Event("State").OnClientEvent:Connect(function(state: any)
 	App.State = state
+	if not player:GetAttribute("CP_StateReady") then
+		player:SetAttribute("CP_StateReady", true) -- загрузочный экран ждёт этого
+	end
 	for _, fn in stateListeners do
 		task.spawn(fn, state)
 	end
