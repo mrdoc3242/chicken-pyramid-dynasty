@@ -403,6 +403,27 @@ function Theme.ShowTooltip(owner: GuiObject, text: string, autoHide: number?)
 			end
 		end)
 	end
+	-- Элемент исчез (окно закрыли или перерисовали) — подсказку убираем, чтобы не «висела».
+	task.spawn(function()
+		while token == tooltipToken do
+			task.wait(0.25)
+			if token ~= tooltipToken then
+				return
+			end
+			local shown = owner.Parent ~= nil and owner:IsDescendantOf(game)
+			local node: Instance? = owner
+			while shown and node and not node:IsA("LayerCollector") do
+				if node:IsA("GuiObject") and not (node :: GuiObject).Visible then
+					shown = false
+				end
+				node = node.Parent
+			end
+			if not shown then
+				Theme.HideTooltip()
+				return
+			end
+		end
+	end)
 end
 
 -- Подключает подсказку к элементу. text может быть функцией (текст по состоянию).

@@ -87,6 +87,11 @@ function DataService.Default(): any
 		Quests = { Day = 0, List = {} },
 		TutorialDone = false,
 		ProcessedReceipts = {},
+		Expansions = 0, -- сколько зон расширения открыто (по порядку Config.Expansions)
+		Weekly = { Week = 0, List = {}, Chest = false }, -- недельные цели
+		Event = { Season = "", Points = 0, Claimed = 0, Orders = {} }, -- сезонное событие
+		HelpsGiven = { Day = 0, Count = 0 }, -- помощь соседям с заказами за день
+		Visitors = {}, -- журнал гостей { Name, Kind, At }
 		Stats = {
 			Harvests = 0,
 			Orders = 0,
@@ -95,6 +100,7 @@ function DataService.Default(): any
 			EggsRotted = 0,
 			ChicksCaught = 0,
 			Sold = 0,
+			Helps = 0,
 		},
 	}
 end
@@ -114,6 +120,17 @@ local function migrate(data: any)
 	data.Items = data.Items or {}
 	for _, pen in data.Pens do
 		pen.Animals = pen.Animals or {}
+	end
+	-- Коровник и овчарня теперь стоят в зонах расширения: у старых ферм, где они
+	-- (или молочная / швейная) уже построены, нужные зоны открываются сразу.
+	local need = 0
+	for i, e in Config.Expansions do
+		if data.Pens[e.Pen] or data.Buildings[e.Building] then
+			need = i
+		end
+	end
+	if (data.Expansions or 0) < need then
+		data.Expansions = need
 	end
 end
 

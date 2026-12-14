@@ -22,6 +22,9 @@ local S: any = {
 	Leaderboard = require(ServicesFolder.LeaderboardService),
 	Rewards = require(ServicesFolder.RewardService),
 	MiniGame = require(ServicesFolder.MiniGameService),
+	Expansion = require(ServicesFolder.ExpansionService),
+	Events = require(ServicesFolder.EventService),
+	Social = require(ServicesFolder.SocialService),
 }
 
 -- 1. Карта (генерируется, если её нет в Workspace).
@@ -42,6 +45,9 @@ S.Shop.Init(S)
 S.Leaderboard.Init(S)
 S.Rewards.Init(S)
 S.MiniGame.Init(S)
+S.Expansion.Init(S)
+S.Events.Init(S)
+S.Social.Init(S)
 
 -- 3. Циклы и обработчики.
 S.Farm.Start()
@@ -50,6 +56,7 @@ S.Production.Run()
 S.Orders.Start()
 S.Stall.Start()
 S.Leaderboard.Start()
+S.Events.Start()
 S.Players.Start()
 
 print(string.format("[HenHaven] Ферма запущена. Режим данных: %s. Участков: %d.", S.Data.Mode, #S.Plots))

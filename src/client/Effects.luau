@@ -149,11 +149,24 @@ function Effects.OnFx(kind: string, payload: any)
 		flash(Theme.Colors.Gold, 0.35)
 		confetti(40)
 		local unlocks = payload.Unlocks or {}
-		local text = string.format("Подарок: +%d 💰", payload.Coins or 0)
-		if #unlocks > 0 then
-			text ..= " · Открыто: " .. table.concat(unlocks, ", ")
+		local parts = { string.format("+%d 💰", payload.Coins or 0) }
+		for _, r in payload.Rewards or {} do
+			table.insert(parts, r)
 		end
-		Hud.Banner(string.format("⭐ Уровень %d!", payload.Level or 0), text, { Duration = 7 })
+		local text = "Подарок: " .. table.concat(parts, " · ")
+		if #unlocks > 0 then
+			text ..= "\nОткрыто: " .. table.concat(unlocks, ", ")
+		end
+		if payload.House then
+			text ..= "\n🏡 Ваш дом вырос: " .. tostring(payload.House) .. "!"
+		end
+		Hud.Banner(string.format("⭐ Уровень %d!", payload.Level or 0), text, {
+			Duration = 9,
+			ButtonText = "Путь фермера",
+			OnButton = function()
+				App.Open("Levels")
+			end,
+		})
 	elseif kind == "Coins" then
 		Theme.PlaySound("Collect", 0.4)
 		coinBurst(string.format("+%d 💰", payload.Amount or 0))
@@ -214,6 +227,33 @@ function Effects.OnFx(kind: string, payload: any)
 	elseif kind == "Liked" then
 		Theme.PlaySound("Collect", 0.6)
 		Hud.Toast(string.format("❤ %s оценил(а) вашу ферму!", tostring(payload.Name)), "gold")
+	elseif kind == "Expansion" then
+		Theme.PlaySound("Finale", 0.9)
+		flash(Color3.fromRGB(120, 220, 160), 0.35)
+		confetti(50)
+		Hud.Banner(string.format("%s Новая земля: %s!", tostring(payload.Icon or "🗺"), tostring(payload.Name)), "Заросли расчищены, загон построен, первое животное и корм — в подарок. Земля — за задним забором фермы.", { Duration = 8 })
+	elseif kind == "ExpansionReady" then
+		Theme.PlaySound("TierUp", 0.8)
+		Hud.Banner(string.format("%s Можно открыть новую землю!", tostring(payload.Icon or "🗺")), string.format("«%s» ждёт вас за задним забором фермы.", tostring(payload.Name)), {
+			Duration = 8,
+			ButtonText = "Открыть",
+			OnButton = function()
+				App.Open("Expand")
+			end,
+		})
+	elseif kind == "EventReward" then
+		Theme.PlaySound("TierUp", 0.9)
+		confetti(if payload.Decor then 45 else 25)
+		Hud.Banner(string.format("%s Награда ярмарки!", tostring(payload.Icon or "❄")), tostring(payload.Text) .. (if payload.Decor then "\nУкрашение уже стоит на вашей ферме." else ""), { Duration = 7 })
+	elseif kind == "EventPoints" then
+		coinBurst(string.format("+%d %s", payload.Amount or 0, tostring(payload.Icon or "❄")))
+	elseif kind == "Helped" then
+		Theme.PlaySound("Collect", 0.7)
+		confetti(15)
+	elseif kind == "Chest" then
+		Theme.PlaySound("Finale", 0.9)
+		confetti(50)
+		flash(Theme.Colors.Gold, 0.3)
 	elseif kind == "Boost" then
 		Theme.PlaySound("TierUp", 0.8)
 		flash(Theme.Colors.Purple, 0.3)

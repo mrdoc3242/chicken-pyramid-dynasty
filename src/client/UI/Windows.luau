@@ -332,6 +332,14 @@ local function count(state: any, id: string): number
 	return state.Items[id] or 0
 end
 
+local function expansions(state: any): number
+	return state.Expansion and state.Expansion.Count or 0
+end
+
+local function zoneLocked(state: any, zone: number?): boolean
+	return zone ~= nil and expansions(state) < zone
+end
+
 local function itemName(id: string): string
 	local item = GameData.Item(id)
 	return if item then item.Name else id
@@ -554,12 +562,15 @@ local function renderPlant(arg: any?)
 	})
 	Theme.SetEnabled(fert, state.Fertilizer > 0)
 	for _, crop in Config.Crops do
+		if crop.Event and not GameData.EventActive(crop.Event) then
+			continue -- сезонная культура вне события не показывается
+		end
 		local item = GameData.Item(crop.Id)
 		local locked = state.Level < crop.Level
 		local have = count(state, crop.Id)
 		local c = card(scroll, 74, nextOrder(), if locked then nil else C.Green)
 		Theme.IconBadge(c, item.Icon, 50, if locked then C.PanelLight else Color3.fromRGB(120, 190, 90), { Position = UDim2.fromOffset(12, 12), ZIndex = 22 })
-		Theme.Label({ Text = "<b>" .. item.Name .. "</b>", Size = UDim2.new(1, -330, 0, 24), Position = UDim2.fromOffset(74, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 18, ZIndex = 22, Parent = c })
+		Theme.Label({ Text = "<b>" .. item.Name .. "</b>" .. (if crop.Event then "  <font color=\"#9FD8FF\">❄ сезонная</font>" else ""), Size = UDim2.new(1, -330, 0, 24), Position = UDim2.fromOffset(74, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 18, ZIndex = 22, Parent = c })
 		local info = if locked
 			then string.format("🔒 Откроется на уровне %d", crop.Level)
 			else string.format("⏱ %s · урожай ×%d · семена: %s", GameData.FormatDuration(GameData.Scaled(crop.GrowTime)), crop.Yield, if have > 0 then string.format("из амбара (%d)", have) else string.format("%d 💰", crop.SeedCost))
@@ -715,13 +726,17 @@ local function renderBuilding(arg: any?)
 
 	section(scroll, "📜", "Что можно сделать", nextOrder())
 	for _, recipe in GameData.RecipesFor(id) do
+		local lockText = GameData.RecipeLock(state.Level, expansions(state), recipe)
+		if recipe.Event and not GameData.EventActive(recipe.Event) then
+			continue -- сезонный рецепт вне события не показывается
+		end
 		local item = GameData.Item(recipe.Id)
-		local locked = state.Level < recipe.Level
+		local locked = lockText ~= nil
 		local can = not locked and hasAll(state, recipe.In) and #b.Queue < b.QueueSize
 		local c = card(scroll, 74, nextOrder(), if can then C.Green else nil)
 		Theme.IconBadge(c, item.Icon, 50, if locked then C.PanelLight else def.Color, { Position = UDim2.fromOffset(12, 12), ZIndex = 22 })
 		Theme.Label({ Text = string.format("<b>%s</b>%s · ⏱ %s", item.Name, if recipe.Count > 1 then " ×" .. recipe.Count else "", GameData.FormatDuration(GameData.Scaled(recipe.Time))), Size = UDim2.new(1, -250, 0, 24), Position = UDim2.fromOffset(74, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = c })
-		Theme.Label({ Text = if locked then string.format("🔒 Откроется на уровне %d", recipe.Level) else needText(state, recipe.In), TextColor3 = C.Muted, Size = UDim2.new(1, -250, 0, 24), Position = UDim2.fromOffset(74, 38), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 15, ZIndex = 22, Parent = c })
+		Theme.Label({ Text = if locked then lockText else needText(state, recipe.In), TextColor3 = C.Muted, Size = UDim2.new(1, -250, 0, 24), Position = UDim2.fromOffset(74, 38), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 15, ZIndex = 22, Parent = c })
 		local mk = Theme.Button({ Text = "Сделать", Color = C.Gold, Size = UDim2.fromOffset(150, 42), Position = UDim2.new(1, -162, 0.5, -21), MaxTextSize = 16, ZIndex = 22, Parent = c, OnClick = function()
 			act("Produce", { Building = id, Recipe = recipe.Id }, true)
 		end })
@@ -766,9 +781,15 @@ local function renderBuild(arg: any?)
 	end
 	Theme.Label({ Text = "<b>" .. def.Name .. "</b>", Size = UDim2.new(1, -110, 0, 28), Position = UDim2.fromOffset(98, 14), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 22, ZIndex = 22, Parent = c })
 	Theme.Label({ Text = desc, TextColor3 = C.Muted, Size = UDim2.new(1, -110, 0, 60), Position = UDim2.fromOffset(98, 46), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, MaxTextSize = 15, ZIndex = 22, Parent = c })
+	local zone = if arg.Kind == "Pen" then GameData.ZoneOfPen(arg.Id) else GameData.ZoneOfBuilding(arg.Id)
+	if zoneLocked(state, zone) then
+		w.Close()
+		App.Open("Expand", zone)
+		return
+	end
 	local locked = state.Level < def.Level
 	local b = Theme.Button({
-		Text = if locked then string.format("🔒 Уровень %d", def.Level) else string.format("🔨 Построить · %d 💰", def.Cost),
+		Text = if locked then string.format("🔒 Уровень %d", def.Level) else (if def.Cost > 0 then string.format("🔨 Построить · %d 💰", def.Cost) else "🔨 Построить бесплатно"),
 		Color = C.Green,
 		Size = UDim2.fromOffset(260, 44),
 		Position = UDim2.new(1, -272, 1, -54),
@@ -813,19 +834,40 @@ local function renderFarm()
 	Theme.SetEnabled(fb, nf ~= nil and state.Level >= nf.Level and state.Coins >= nf.Cost)
 
 	local function buildRow(kind: string, id: string, def: any, owned: boolean)
+		local zone = if kind == "Pen" then GameData.ZoneOfPen(id) else GameData.ZoneOfBuilding(id)
+		local zLocked = zoneLocked(state, zone)
 		local c = card(scroll, 58, nextOrder(), if owned then C.Green else nil)
 		Theme.IconBadge(c, def.Icon, 40, if owned then C.Green else C.PanelLight, { Position = UDim2.fromOffset(10, 9), ZIndex = 22 })
 		Theme.Label({ Text = "<b>" .. def.Name .. "</b>", Size = UDim2.new(1, -260, 0, 22), Position = UDim2.fromOffset(60, 6), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = c })
-		Theme.Label({ Text = if owned then "Построено" elseif state.Level < def.Level then string.format("🔒 уровень %d", def.Level) else string.format("%d 💰", def.Cost), TextColor3 = C.Muted, Size = UDim2.new(1, -260, 0, 20), Position = UDim2.fromOffset(60, 30), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
-		local b = Theme.Button({ Text = if owned then "Открыть" else "Построить", Color = if owned then C.PanelLight else C.Gold, Size = UDim2.fromOffset(150, 38), Position = UDim2.new(1, -162, 0.5, -19), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
+		local status: string
+		if owned then
+			status = "Построено"
+		elseif zLocked then
+			status = string.format("🗺 нужна новая земля «%s»", Config.Expansions[zone :: number].Name)
+		elseif state.Level < def.Level then
+			status = string.format("🔒 уровень %d", def.Level)
+		else
+			status = if def.Cost > 0 then string.format("%d 💰", def.Cost) else "бесплатно"
+		end
+		Theme.Label({ Text = status, TextColor3 = C.Muted, Size = UDim2.new(1, -260, 0, 20), Position = UDim2.fromOffset(60, 30), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
+		local b = Theme.Button({ Text = if owned then "Открыть" elseif zLocked then "🗺 Земля" else "Построить", Color = if owned then C.PanelLight elseif zLocked then C.Teal else C.Gold, Size = UDim2.fromOffset(150, 38), Position = UDim2.new(1, -162, 0.5, -19), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
 			if owned then
 				App.Open(if kind == "Pen" then "Pen" else "Building", id)
+			elseif zLocked then
+				App.Open("Expand", zone)
 			else
 				App.Open("Build", { Kind = kind, Id = id })
 			end
 		end })
-		Theme.SetEnabled(b, owned or state.Level >= def.Level)
+		Theme.SetEnabled(b, owned or zLocked or state.Level >= def.Level)
 	end
+	section(scroll, "🗺", string.format("Новая земля · открыто %d из %d", expansions(state), #Config.Expansions), nextOrder())
+	local ex = card(scroll, 60, nextOrder(), C.Teal)
+	local nextZone = Config.Expansions[expansions(state) + 1]
+	Theme.Label({ Text = if nextZone then string.format("Следующая: %s <b>%s</b> · уровень %d", nextZone.Icon, nextZone.Name, nextZone.Level) else "Вся земля открыта — отличная ферма!", Size = UDim2.new(1, -230, 1, -12), Position = UDim2.fromOffset(14, 6), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = ex })
+	Theme.Button({ Text = "🗺 Расширения", Color = C.Teal, Size = UDim2.fromOffset(190, 40), Position = UDim2.new(1, -202, 0.5, -20), MaxTextSize = 16, ZIndex = 22, Parent = ex, OnClick = function()
+		App.Open("Expand")
+	end })
 	section(scroll, "🐾", "Загоны", nextOrder())
 	for _, id in Config.PenOrder do
 		buildRow("Pen", id, (Config.Pens :: any)[id], state.Pens[id] ~= nil)
@@ -843,6 +885,8 @@ local function renderFarm()
 		local text: string
 		if owned then
 			text = "Есть ✓"
+		elseif d.Reward then
+			text = "🎁 " .. d.Reward
 		elseif d.Robux then
 			text = "✨ В магазине"
 		elseif state.Level < d.Level then
@@ -850,14 +894,16 @@ local function renderFarm()
 		else
 			text = string.format("%d 💰", d.Cost)
 		end
-		local b = Theme.Button({ Text = text, Color = if owned then C.Green elseif d.Robux then C.Purple else C.Gold, Size = UDim2.fromOffset(170, 38), Position = UDim2.new(1, -182, 0.5, -19), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
-			if d.Robux then
+		local b = Theme.Button({ Text = text, Color = if owned then C.Green elseif d.Reward then C.Teal elseif d.Robux then C.Purple else C.Gold, Size = UDim2.fromOffset(170, 38), Position = UDim2.new(1, -182, 0.5, -19), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
+			if d.Reward then
+				return
+			elseif d.Robux then
 				App.Open("Shop")
 			elseif not owned then
 				act("BuyDecor", d.Id)
 			end
 		end })
-		Theme.SetEnabled(b, not owned and (d.Robux ~= nil or (state.Level >= (d.Level or 1) and state.Coins >= (d.Cost or 0))))
+		Theme.SetEnabled(b, not owned and d.Reward == nil and (d.Robux ~= nil or (state.Level >= (d.Level or 1) and state.Coins >= (d.Cost or 0))))
 	end
 
 	section(scroll, "🐥", "Мини-игра «Сбежавшие цыплята»", nextOrder())
@@ -1189,8 +1235,8 @@ local function renderSocial()
 	local scroll, nextOrder = newScroll(w)
 	local tabs = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 44), LayoutOrder = nextOrder(), ZIndex = 21, Parent = scroll })
 	Theme.List(tabs, 8, true)
-	for _, t in { { "Neighbors", "🏡 Соседи" }, { "TopXp", "🏆 Фермеры" }, { "TopLikes", "❤ Уютные фермы" } } do
-		Theme.Button({ Text = t[2], Color = if socialTab == t[1] then C.Gold else C.PanelLight, TextColor3 = if socialTab == t[1] then C.Bg else C.Text, Size = UDim2.fromOffset(190, 40), MaxTextSize = 16, ZIndex = 22, Parent = tabs, OnClick = function()
+	for _, t in { { "Neighbors", "🏡 Соседи" }, { "Friends", "👫 Друзья" }, { "Guests", "👋 Гости" }, { "TopXp", "🏆 Фермеры" }, { "TopLikes", "❤ Уютные" } } do
+		Theme.Button({ Text = t[2], Color = if socialTab == t[1] then C.Gold else C.PanelLight, TextColor3 = if socialTab == t[1] then C.Bg else C.Text, Size = UDim2.fromOffset(124, 40), MaxTextSize = 15, ZIndex = 22, Parent = tabs, OnClick = function()
 			socialTab = t[1]
 			renderSocial()
 		end })
@@ -1201,24 +1247,81 @@ local function renderSocial()
 			return
 		end
 		if socialTab == "Neighbors" then
-			section(scroll, "🏡", string.format("Фермы на сервере · лайков осталось сегодня: %d", data.LikesLeft), nextOrder())
+			section(scroll, "🏡", string.format("Фермы на сервере · ❤ осталось: %d · 🤝 помощь: %d", data.LikesLeft, data.HelpsLeft or 0), nextOrder())
 			if #data.Neighbors == 0 then
-				hint(scroll, "Вы пока одни на сервере. Пригласите друзей — можно ходить в гости, торговать и ставить лайки!", nextOrder())
+				hint(scroll, "Вы пока одни на сервере. Пригласите друзей кнопкой 💌 — можно ходить в гости, помогать с заказами и ставить лайки!", nextOrder(), 48)
 			end
 			for _, n in data.Neighbors do
-				local c = card(scroll, 58, nextOrder())
-				Theme.Label({ Text = string.format("<b>%s</b> · ⭐ ур. %d · ❤ %d%s", n.Name, n.Level, n.Likes, if n.Listings > 0 then string.format(" · 🏪 %d", n.Listings) else ""), Size = UDim2.new(1, -300, 1, -10), Position = UDim2.fromOffset(14, 5), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = c })
-				Theme.Button({ Text = "🚶 В гости", Color = C.Teal, Size = UDim2.fromOffset(130, 38), Position = UDim2.new(1, -280, 0.5, -19), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
+				local c = card(scroll, 74, nextOrder(), if n.Friend then C.Teal else nil)
+				Theme.Label({ Text = string.format("%s<b>%s</b>", if n.Friend then "👫 " else "", n.Name), Size = UDim2.new(1, -440, 0, 24), Position = UDim2.fromOffset(14, 8), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = c })
+				Theme.Label({ Text = string.format("⭐ ур. %d · ❤ %d · 📋 %d%s", n.Level, n.Likes, n.Orders or 0, if n.Listings > 0 then string.format(" · 🏪 %d", n.Listings) else ""), TextColor3 = C.Muted, Size = UDim2.new(1, -440, 0, 22), Position = UDim2.fromOffset(14, 38), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
+				Theme.Button({ Text = "🚶 В гости", Color = C.Teal, Size = UDim2.fromOffset(130, 40), Position = UDim2.new(1, -414, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
 					if act("Visit", n.UserId) then
 						w.Close()
 					end
 				end })
-				local like = Theme.Button({ Text = if n.Liked then "❤ Есть" else "❤ Лайк", Color = C.Red, Size = UDim2.fromOffset(130, 38), Position = UDim2.new(1, -142, 0.5, -19), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
+				local help = Theme.Button({ Text = "🤝 Помочь", Color = C.Green, Size = UDim2.fromOffset(130, 40), Position = UDim2.new(1, -278, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, Tooltip = "Выполнить заказ соседа своими товарами: награда заказа — вам, опыт — соседу", OnClick = function()
+					App.Open("Help", n.UserId)
+				end })
+				Theme.SetEnabled(help, (n.Orders or 0) > 0 and (data.HelpsLeft or 0) > 0)
+				local like = Theme.Button({ Text = if n.Liked then "❤ Есть" else "❤ Лайк", Color = C.Red, Size = UDim2.fromOffset(130, 40), Position = UDim2.new(1, -142, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
 					if act("Like", n.UserId) then
 						renderSocial()
 					end
 				end })
 				Theme.SetEnabled(like, not n.Liked and data.LikesLeft > 0)
+			end
+			hint(scroll, "Помогайте соседям: подойдите к их доске заказов или нажмите «Помочь». Награда заказа достаётся вам, а сосед получает опыт.", nextOrder(), 48)
+		elseif socialTab == "Friends" then
+			section(scroll, "👫", "Друзья в игре", nextOrder())
+			local ok2, list = pcall(function()
+				return Players.LocalPlayer:GetFriendsOnlineAsync(50)
+			end)
+			if not ok2 then
+				ok2, list = pcall(function()
+					return (Players.LocalPlayer :: any):GetFriendsOnline(50)
+				end)
+			end
+			if not w.IsOpen() or socialTab ~= "Friends" then
+				return
+			end
+			local shown = 0
+			if ok2 and type(list) == "table" then
+				for _, f in list do
+					if f.LocationType == 4 and f.PlaceId == game.PlaceId then
+						shown += 1
+						local here = f.GameId == game.JobId
+						local c = card(scroll, 58, nextOrder(), C.Teal)
+						Theme.Label({ Text = string.format("👫 <b>%s</b> · %s", tostring(f.DisplayName or f.UserName), if here then "на этом сервере" else "на другой ферме-сервере"), Size = UDim2.new(1, -200, 1, -10), Position = UDim2.fromOffset(14, 5), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = c })
+						Theme.Button({ Text = if here then "🚶 В гости" else "➡ К другу", Color = C.Teal, Size = UDim2.fromOffset(170, 40), Position = UDim2.new(1, -182, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
+							if here then
+								if act("Visit", f.VisitorId) then
+									w.Close()
+								end
+							else
+								act("JoinFriend", { UserId = f.VisitorId, JobId = f.GameId })
+							end
+						end })
+					end
+				end
+			end
+			if shown == 0 then
+				hint(scroll, "Сейчас никто из друзей не играет в Hen Haven. Позовите их кнопкой 💌 «Друзья» в меню!", nextOrder(), 48)
+			end
+			hint(scroll, "«К другу» переносит вас на сервер, где играет друг: там можно прийти к нему на ферму, помочь с заказами и поставить ❤.", nextOrder(), 48)
+		elseif socialTab == "Guests" then
+			section(scroll, "👋", "Кто заходил на вашу ферму", nextOrder())
+			local visitors = data.Visitors or {}
+			if #visitors == 0 then
+				hint(scroll, "Пока гостей не было. Когда соседи будут заходить, помогать и ставить ❤, здесь появится запись.", nextOrder(), 48)
+			end
+			local now = Workspace:GetServerTimeNow()
+			for _, v in visitors do
+				local c = card(scroll, 44, nextOrder())
+				local ago = math.max(0, now - v.At)
+				local agoText = if ago < 60 then "только что" elseif ago < 3600 then string.format("%d мин назад", ago // 60) elseif ago < 86400 then string.format("%d ч назад", ago // 3600) else string.format("%d д назад", ago // 86400)
+				Theme.Label({ Text = string.format("<b>%s</b> %s", v.Name, v.Text), Size = UDim2.new(1, -160, 1, -8), Position = UDim2.fromOffset(14, 4), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 15, ZIndex = 22, Parent = c })
+				Theme.Label({ Text = agoText, TextColor3 = C.Muted, Size = UDim2.new(0, 140, 1, -8), Position = UDim2.new(1, -150, 0, 4), TextXAlignment = Enum.TextXAlignment.Right, MaxTextSize = 13, ZIndex = 22, Parent = c })
 			end
 		else
 			local list = if socialTab == "TopXp" then data.TopXp else data.TopLikes
@@ -1234,6 +1337,300 @@ local function renderSocial()
 			end
 		end
 	end)
+end
+
+-- =====================================================================
+-- НОВАЯ ЗЕМЛЯ (расширения фермы)
+-- =====================================================================
+local function renderExpand(_arg: any?)
+	local w = windows.Expand
+	local state = App.State
+	if not state then
+		return
+	end
+	local scroll, nextOrder = newScroll(w)
+	local opened = expansions(state)
+	w.Title.Text = string.format("Новая земля · %d/%d", opened, #Config.Expansions)
+	for i, e in Config.Expansions do
+		local isOpen = i <= opened
+		local isNext = i == opened + 1
+		local pen = (Config.Pens :: any)[e.Pen]
+		local animal = (Config.Animals :: any)[pen.Animal]
+		local building = (Config.Buildings :: any)[e.Building]
+		local c = card(scroll, 150, nextOrder(), if isOpen then C.Green elseif isNext then C.Gold else nil)
+		Theme.IconBadge(c, e.Icon, 64, if isOpen then C.Green elseif isNext then C.Gold else C.PanelLight, { Position = UDim2.fromOffset(14, 14), ZIndex = 22 })
+		Theme.Label({ Text = string.format("<b>%d. %s</b>", i, e.Name), Size = UDim2.new(1, -110, 0, 26), Position = UDim2.fromOffset(92, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 20, ZIndex = 22, Parent = c })
+		Theme.Label({ Text = e.Desc, TextColor3 = C.Muted, Size = UDim2.new(1, -110, 0, 40), Position = UDim2.fromOffset(92, 38), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, MaxTextSize = 14, ZIndex = 22, Parent = c })
+		local recipes = {}
+		for _, r in GameData.RecipesFor(e.Building) do
+			table.insert(recipes, GameData.Item(r.Id).Icon)
+		end
+		Theme.Label({ Text = string.format("%s %s → %s   %s %s → %s", animal.Icon, animal.Name, GameData.ItemLabel(animal.Product), building.Icon, building.Name, table.concat(recipes, " ")), Size = UDim2.new(1, -110, 0, 20), Position = UDim2.fromOffset(92, 80), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
+		local row = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -106, 0, 40), Position = UDim2.fromOffset(92, 104), ZIndex = 22, Parent = c })
+		Theme.List(row, 8, true)
+		if isOpen then
+			Theme.Button({ Text = "Открыто ✓  " .. pen.Icon .. " " .. pen.Name, Color = C.Green, Size = UDim2.fromOffset(260, 38), MaxTextSize = 15, ZIndex = 22, Parent = row, OnClick = function()
+				w.Close()
+				App.Open("Pen", e.Pen)
+			end })
+		elseif isNext then
+			local free = Theme.Button({ Text = if state.Level >= e.Level then "🗺 Открыть бесплатно" else string.format("🔒 Уровень %d", e.Level), Color = C.Green, Size = UDim2.fromOffset(220, 38), MaxTextSize = 15, ZIndex = 22, Parent = row, OnClick = function()
+				if act("Expand") then
+					renderExpand()
+				end
+			end })
+			Theme.SetEnabled(free, state.Level >= e.Level)
+			if state.Level < e.Level then
+				Theme.Button({ Text = "✨ Открыть сейчас", Color = C.Purple, Size = UDim2.fromOffset(200, 38), MaxTextSize = 15, ZIndex = 22, Parent = row, Tooltip = "Открыть зону за Robux, не дожидаясь уровня", OnClick = function()
+					buyProduct("Farm_Expansion")
+				end })
+			end
+		else
+			local locked = Theme.Button({ Text = string.format("🔒 После «%s» · ур. %d", Config.Expansions[i - 1].Name, e.Level), Color = C.PanelLight, Size = UDim2.fromOffset(360, 38), MaxTextSize = 14, ZIndex = 22, Parent = row })
+			Theme.SetEnabled(locked, false)
+		end
+	end
+	hint(scroll, "Земля за задним забором фермы открывается по порядку. При открытии загон строится сам, а первое животное и корм — в подарок.", nextOrder(), 48)
+end
+
+-- =====================================================================
+-- ПОМОЩЬ СОСЕДУ (его доска заказов)
+-- =====================================================================
+local function renderHelp(arg: any?)
+	local w = windows.Help
+	local state = App.State
+	if not state or type(arg) ~= "number" then
+		return
+	end
+	local scroll, nextOrder = newScroll(w)
+	task.spawn(function()
+		local ok, msg, data = App.Action("GetFarmOrders", arg)
+		if not w.IsOpen() then
+			return
+		end
+		if not ok or not data then
+			hint(scroll, msg or "Не удалось загрузить заказы", nextOrder())
+			return
+		end
+		w.Title.Text = "Помочь: " .. data.Name
+		section(scroll, "🤝", string.format("Заказы фермы %s · помощь сегодня: %d", data.Name, data.HelpsLeft), nextOrder())
+		if #data.Orders == 0 then
+			hint(scroll, "Сейчас все заказы соседа выполнены. Загляните позже!", nextOrder())
+		end
+		for _, o in data.Orders do
+			local ready = hasAll(state, o.Items)
+			local c = card(scroll, 92, nextOrder(), if ready then C.Green else nil)
+			Theme.Label({ Text = string.format("<b>%s</b> просит:", o.Customer), Size = UDim2.new(1, -200, 0, 22), Position = UDim2.fromOffset(14, 8), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = c })
+			Theme.Label({ Text = needText(state, o.Items), Size = UDim2.new(1, -200, 0, 26), Position = UDim2.fromOffset(14, 34), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 18, ZIndex = 22, Parent = c })
+			Theme.Label({ Text = string.format("Вам: <b>%d 💰</b>  <b>%d ⭐</b> · соседу: опыт", o.Coins, o.Xp), TextColor3 = C.Gold, Size = UDim2.new(1, -200, 0, 20), Position = UDim2.fromOffset(14, 64), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
+			local b = Theme.Button({ Text = "🤝 Помочь", Color = C.Green, Size = UDim2.fromOffset(170, 42), Position = UDim2.new(1, -182, 0.5, -21), MaxTextSize = 16, ZIndex = 22, Parent = c, OnClick = function()
+				if act("HelpOrder", { UserId = arg, Slot = o.Slot }) then
+					renderHelp(arg)
+				end
+			end })
+			Theme.SetEnabled(b, ready and data.HelpsLeft > 0)
+		end
+		hint(scroll, "Товары берутся из вашего амбара. Награда заказа — вам, а сосед получает опыт и спасибо в журнале гостей.", nextOrder(), 48)
+	end)
+end
+
+-- =====================================================================
+-- СОБЫТИЯ: недельные цели и сезонная ярмарка
+-- =====================================================================
+local eventsTab = "Season"
+
+local function progressBar(parent: Instance, value: number, goal: number, pos: UDim2, size: UDim2, color: Color3)
+	local barBg = Theme.New("Frame", { Size = size, Position = pos, BackgroundColor3 = Color3.fromRGB(16, 13, 24), ZIndex = 22, Parent = parent })
+	Theme.Corner(barBg, 6)
+	local fill = Theme.New("Frame", { Size = UDim2.fromScale(math.clamp(value / math.max(1, goal), 0.03, 1), 1), BackgroundColor3 = color, ZIndex = 23, Parent = barBg })
+	Theme.Corner(fill, 6)
+end
+
+local function renderEvents()
+	local w = windows.Events
+	local state = App.State
+	if not state or not state.Rewards then
+		return
+	end
+	local ev = state.Event
+	local def = ev and GameData.EventDef(ev.Id)
+	if not def then
+		eventsTab = "Weekly"
+	end
+	local scroll, nextOrder = newScroll(w)
+	w.Title.Text = if eventsTab == "Season" and def then def.Icon .. " " .. def.Name else "📅 Цели недели"
+	local tabs = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 44), LayoutOrder = nextOrder(), ZIndex = 21, Parent = scroll })
+	Theme.List(tabs, 8, true)
+	local tabList = { { "Weekly", "📅 Цели недели" } }
+	if def then
+		table.insert(tabList, 1, { "Season", def.Icon .. " " .. def.Name })
+	end
+	for _, t in tabList do
+		Theme.Button({ Text = t[2], Color = if eventsTab == t[1] then C.Gold else C.PanelLight, TextColor3 = if eventsTab == t[1] then C.Bg else C.Text, Size = UDim2.fromOffset(230, 40), MaxTextSize = 16, ZIndex = 22, Parent = tabs, OnClick = function()
+			eventsTab = t[1]
+			renderEvents()
+		end })
+	end
+
+	if eventsTab == "Season" and def and ev then
+		local head = card(scroll, 92, nextOrder(), Color3.fromRGB(140, 200, 255))
+		Theme.IconBadge(head, def.Icon, 60, Color3.fromRGB(120, 180, 240), { Position = UDim2.fromOffset(14, 16), ZIndex = 22 })
+		Theme.Label({ Text = string.format("<b>%s: %d %s</b>", def.Currency, ev.Points, def.CurrencyIcon), Size = UDim2.new(1, -100, 0, 26), Position = UDim2.fromOffset(88, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 20, ZIndex = 22, Parent = head })
+		Theme.Label({ Text = def.Desc, TextColor3 = C.Muted, Size = UDim2.new(1, -100, 0, 34), Position = UDim2.fromOffset(88, 36), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, MaxTextSize = 13, ZIndex = 22, Parent = head })
+		local ends = Theme.Label({ Text = "", TextColor3 = Color3.fromRGB(160, 210, 255), Size = UDim2.new(1, -100, 0, 18), Position = UDim2.fromOffset(88, 70), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 13, ZIndex = 22, Parent = head })
+		timer(ends, ev.EndsAt, function(left)
+			return "Ярмарка закончится через " .. GameData.FormatTime(left)
+		end)
+
+		section(scroll, "🎁", "Награды ярмарки", nextOrder())
+		local trackGrid = grid(scroll, nextOrder(), Vector2.new(88, 110), 1)
+		for i, step in def.Track do
+			local got = i <= ev.Claimed
+			local f = Theme.New("Frame", { BackgroundColor3 = if got then Color3.fromRGB(40, 80, 60) else C.Panel, LayoutOrder = i, ZIndex = 21, Parent = trackGrid })
+			Theme.Corner(f, 10)
+			Theme.Stroke(f, if got then C.Green else C.Stroke, 1.5, if got then 0 else 0.5)
+			local icon = if step.Decor then (GameData.Decor(step.Decor) or {}).Icon or "🎁" elseif step.Fertilizer then "🌱" elseif step.Items then "📦" else "💰"
+			Theme.Label({ Text = icon, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 6), ZIndex = 22, Parent = f })
+			local label = if step.Decor then (GameData.Decor(step.Decor) or {}).Title or step.Decor elseif step.Coins then string.format("%d 💰", step.Coins) else "Подарок"
+			Theme.Label({ Text = label, TextColor3 = C.Text, Size = UDim2.new(1, -6, 0, 30), Position = UDim2.fromOffset(3, 42), MaxTextSize = 12, ZIndex = 22, Parent = f })
+			Theme.Label({ Text = if got then "✔" else string.format("%d %s", step.Points, def.CurrencyIcon), Font = Theme.FontBold, TextColor3 = if got then C.Green else Color3.fromRGB(160, 210, 255), Size = UDim2.new(1, -6, 0, 22), Position = UDim2.fromOffset(3, 82), MaxTextSize = 14, ZIndex = 22, Parent = f })
+		end
+		local nextStep = def.Track[ev.Claimed + 1]
+		if nextStep then
+			local pc = card(scroll, 40, nextOrder())
+			progressBar(pc, ev.Points, nextStep.Points, UDim2.fromOffset(14, 14), UDim2.new(1, -150, 0, 12), Color3.fromRGB(120, 190, 255))
+			Theme.Label({ Text = string.format("%d/%d %s", ev.Points, nextStep.Points, def.CurrencyIcon), TextColor3 = C.Muted, Size = UDim2.fromOffset(120, 20), Position = UDim2.new(1, -130, 0, 10), MaxTextSize = 14, ZIndex = 22, Parent = pc })
+		end
+
+		section(scroll, "🛷", "Ярмарочные заказы", nextOrder())
+		for slot, o in ev.Orders do
+			if o.NextAt > 0 then
+				local c = card(scroll, 50, nextOrder())
+				local l = Theme.Label({ Text = "", TextColor3 = C.Muted, Size = UDim2.new(1, -20, 1, -10), Position = UDim2.fromOffset(14, 5), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 15, ZIndex = 22, Parent = c })
+				timer(l, o.NextAt, function(left)
+					return string.format("🛷 Новый ярмарочный заказ через %s", GameData.FormatTime(left))
+				end)
+			else
+				local ready = hasAll(state, o.Items)
+				local c = card(scroll, 92, nextOrder(), if ready then C.Green else nil)
+				Theme.Label({ Text = string.format("<b>%s</b> просит:", o.Customer), Size = UDim2.new(1, -200, 0, 22), Position = UDim2.fromOffset(14, 8), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = c })
+				Theme.Label({ Text = needText(state, o.Items), Size = UDim2.new(1, -200, 0, 26), Position = UDim2.fromOffset(14, 34), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 18, ZIndex = 22, Parent = c })
+				Theme.Label({ Text = string.format("Награда: <b>%d %s</b>  <b>%d 💰</b>", o.Points, def.CurrencyIcon, o.Coins), TextColor3 = Color3.fromRGB(160, 210, 255), Size = UDim2.new(1, -200, 0, 20), Position = UDim2.fromOffset(14, 64), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
+				local b = Theme.Button({ Text = "🛷 Отправить", Color = C.Green, Size = UDim2.fromOffset(170, 42), Position = UDim2.new(1, -182, 0.5, -21), MaxTextSize = 16, ZIndex = 22, Parent = c, OnClick = function()
+					act("DeliverFair", slot)
+				end })
+				Theme.SetEnabled(b, ready)
+			end
+		end
+		hint(scroll, string.format("Клюкву сажают на грядках, кексы пекут в пекарне, морс варят на сахарном заводе. Ещё %s дают обычные заказы (+%d) и помощь соседям (+%d).", def.CurrencyIcon, def.PerOrder, def.PerHelp), nextOrder(), 52)
+	else
+		local rw = state.Rewards
+		section(scroll, "📅", "Цели недели", nextOrder())
+		local wk = Theme.Label({ Text = "", TextColor3 = C.Muted, Size = UDim2.new(1, -8, 0, 20), LayoutOrder = nextOrder(), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = scroll })
+		timer(wk, rw.NextWeekAt, function(left)
+			return "Новые цели через " .. GameData.FormatTime(left)
+		end)
+		for _, g in rw.Weekly or {} do
+			local doneG = g.Progress >= g.Goal
+			local c = card(scroll, 66, nextOrder(), if g.Claimed then C.Green elseif doneG then C.Gold else nil)
+			Theme.Label({ Text = "<b>" .. g.Title .. "</b>", Size = UDim2.new(1, -240, 0, 22), Position = UDim2.fromOffset(14, 8), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = c })
+			progressBar(c, g.Progress, g.Goal, UDim2.fromOffset(14, 40), UDim2.new(1, -310, 0, 12), if doneG then C.Green else C.Teal)
+			Theme.Label({ Text = string.format("%d/%d", math.min(g.Progress, g.Goal), g.Goal), TextColor3 = C.Muted, Size = UDim2.fromOffset(80, 18), Position = UDim2.new(1, -290, 0, 37), MaxTextSize = 13, ZIndex = 22, Parent = c })
+			local text = if g.Claimed then "Получено ✓" elseif doneG then string.format("Забрать 💰 %d", g.Coins) else string.format("💰 %d  ⭐ %d", g.Coins, g.Xp)
+			local b = Theme.Button({ Text = text, Color = if g.Claimed or doneG then C.Green else C.PanelLight, Size = UDim2.fromOffset(180, 40), Position = UDim2.new(1, -192, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
+				if doneG and not g.Claimed then
+					act("ClaimWeekly", g.Id)
+				end
+			end })
+			Theme.SetEnabled(b, doneG and not g.Claimed)
+		end
+		local chest = Config.Weekly.Chest
+		local cc = card(scroll, 70, nextOrder(), if rw.WeeklyChestReady then C.Gold else nil)
+		Theme.IconBadge(cc, "🎁", 48, if rw.WeeklyChestReady then C.Gold else C.PanelLight, { Position = UDim2.fromOffset(12, 11), ZIndex = 22 })
+		Theme.Label({ Text = string.format("<b>Сундук недели</b>: %d 💰 · 🌱 ×%d · %d ⭐", chest.Coins, chest.Fertilizer, chest.Xp), Size = UDim2.new(1, -270, 0, 24), Position = UDim2.fromOffset(72, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = cc })
+		Theme.Label({ Text = "Выполните все цели недели и заберите их награды.", TextColor3 = C.Muted, Size = UDim2.new(1, -270, 0, 20), Position = UDim2.fromOffset(72, 38), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 13, ZIndex = 22, Parent = cc })
+		local cb = Theme.Button({ Text = if rw.WeeklyChest then "Открыт ✓" else "🎁 Открыть", Color = C.Gold, TextColor3 = C.Bg, Size = UDim2.fromOffset(180, 42), Position = UDim2.new(1, -192, 0.5, -21), MaxTextSize = 16, ZIndex = 22, Parent = cc, OnClick = function()
+			act("ClaimChest")
+		end })
+		Theme.SetEnabled(cb, rw.WeeklyChestReady == true)
+	end
+end
+
+-- =====================================================================
+-- ПУТЬ ФЕРМЕРА: награды уровней и дом фермера
+-- =====================================================================
+local function levelLine(level: number): (string, string)
+	local parts = { string.format("💰 %d", Config.Levels.CoinsPerLevel * level) }
+	local r = (Config.LevelRewards :: any)[level]
+	if r then
+		if r.Coins then
+			table.insert(parts, string.format("💰 +%d", r.Coins))
+		end
+		if r.Fertilizer then
+			table.insert(parts, string.format("🌱 ×%d", r.Fertilizer))
+		end
+		if r.Items then
+			table.insert(parts, GameData.FormatItems(r.Items))
+		end
+		if r.BarnUpgrade then
+			table.insert(parts, string.format("🏚 +%d мест", Config.Barn.Step * r.BarnUpgrade))
+		end
+		if r.Decor then
+			local d = GameData.Decor(r.Decor)
+			table.insert(parts, (d and d.Icon or "🎁") .. " " .. (d and d.Title or r.Decor))
+		end
+	end
+	local unlocks = {}
+	for _, e in Config.Expansions do
+		if e.Level == level then
+			table.insert(unlocks, "новая земля " .. e.Icon .. " " .. e.Name)
+		end
+	end
+	for i, h in Config.Farmhouse do
+		if i > 1 and h.Level == level then
+			table.insert(unlocks, "🏡 " .. h.Name)
+		end
+	end
+	for _, c in Config.Crops do
+		if c.Level == level and c.Level > 1 and not c.Event then
+			table.insert(unlocks, GameData.ItemLabel(c.Id))
+		end
+	end
+	for _, id in Config.BuildingOrder do
+		local b = (Config.Buildings :: any)[id]
+		if b.Level == level and b.Level > 1 then
+			table.insert(unlocks, b.Icon .. " " .. b.Name)
+		end
+	end
+	return table.concat(parts, "  "), table.concat(unlocks, ", ")
+end
+
+local function renderLevels()
+	local w = windows.Levels
+	local state = App.State
+	if not state then
+		return
+	end
+	local scroll, nextOrder = newScroll(w)
+	local tier, house = GameData.FarmhouseTier(state.Level)
+	local head = card(scroll, 84, nextOrder(), C.Gold)
+	Theme.IconBadge(head, "🏡", 60, C.Gold, { Position = UDim2.fromOffset(14, 12), ZIndex = 22 })
+	Theme.Label({ Text = string.format("<b>Уровень %d</b> · %s", state.Level, house.Name), Size = UDim2.new(1, -100, 0, 26), Position = UDim2.fromOffset(88, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 20, ZIndex = 22, Parent = head })
+	local nextHouse = Config.Farmhouse[tier + 1]
+	Theme.Label({ Text = if nextHouse then string.format("Дом фермера растёт с уровнем. Следующий: «%s» на уровне %d.", nextHouse.Name, nextHouse.Level) else "У вас самый красивый дом в долине!", TextColor3 = C.Muted, Size = UDim2.new(1, -100, 0, 20), Position = UDim2.fromOffset(88, 38), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = head })
+	progressBar(head, state.Xp, state.XpNeed, UDim2.fromOffset(88, 62), UDim2.new(1, -110, 0, 10), C.Gold)
+	section(scroll, "⭐", "Награды за уровни", nextOrder())
+	for level = math.max(2, state.Level - 1), Config.Levels.Max do
+		local got = level <= state.Level
+		local rewards, unlocks = levelLine(level)
+		local special = (Config.LevelRewards :: any)[level] ~= nil or unlocks ~= ""
+		local c = card(scroll, if unlocks ~= "" then 64 else 44, nextOrder(), if got then C.Green elseif special then C.Gold else nil)
+		Theme.Label({ Text = string.format("<b>%s Ур. %d</b>", if got then "✔" else "⭐", level), Size = UDim2.fromOffset(110, 24), Position = UDim2.fromOffset(14, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = c })
+		Theme.Label({ Text = rewards, Size = UDim2.new(1, -140, 0, 24), Position = UDim2.fromOffset(128, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 15, ZIndex = 22, Parent = c })
+		if unlocks ~= "" then
+			Theme.Label({ Text = "Открывается: " .. unlocks, TextColor3 = C.Teal, Size = UDim2.new(1, -140, 0, 20), Position = UDim2.fromOffset(128, 36), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 13, ZIndex = 22, Parent = c })
+		end
+	end
 end
 
 -- =====================================================================
@@ -1266,6 +1663,9 @@ local function buildDebugPanel(gui: ScreenGui)
 		{ "Состарить яйца (протухнут)", "DebugAgeEggs" },
 		{ "Голод почти 12 ч", "DebugStarve" },
 		{ "Новый день (награды)", "DebugNewDay" },
+		{ "Расширение фермы (тест)", "DebugProduct", "Farm_Expansion" },
+		{ "Снежинки +50 и клюква", "DebugEventPoints" },
+		{ "Цели недели выполнены", "DebugWeekly" },
 		{ "Сбросить прогресс", "DebugReset" },
 	}
 	local expanded = false
@@ -1342,6 +1742,10 @@ function Windows.Init(app: any, gui: ScreenGui)
 	windows.Rewards = Theme.Window(container, "Rewards", "Награды", Vector2.new(700, 560), nil, "🎁")
 	windows.Social = Theme.Window(container, "Social", "Соседи и рейтинг", Vector2.new(700, 560), nil, "🏆")
 	windows.Draw = Theme.Window(container, "Draw", "Роспись яйца", Vector2.new(620, 520), nil, "🎨")
+	windows.Expand = Theme.Window(container, "Expand", "Новая земля", Vector2.new(720, 600), nil, "🗺")
+	windows.Help = Theme.Window(container, "Help", "Помочь соседу", Vector2.new(700, 560), nil, "🤝")
+	windows.Events = Theme.Window(container, "Events", "События", Vector2.new(720, 600), nil, "📅")
+	windows.Levels = Theme.Window(container, "Levels", "Путь фермера", Vector2.new(700, 600), nil, "⭐")
 
 	renderers.Barn = function()
 		renderBarn()
@@ -1370,6 +1774,14 @@ function Windows.Init(app: any, gui: ScreenGui)
 	renderers.Draw = function()
 		renderDraw()
 	end
+	renderers.Expand = renderExpand
+	renderers.Help = renderHelp
+	renderers.Events = function()
+		renderEvents()
+	end
+	renderers.Levels = function()
+		renderLevels()
+	end
 
 	task.spawn(function()
 		while true do
@@ -1395,7 +1807,7 @@ function Windows.Init(app: any, gui: ScreenGui)
 	App.OnState(function()
 		timers = {}
 		for name, w in windows do
-			if w.IsOpen() and name ~= "Draw" and name ~= "Market" and name ~= "Social" then
+			if w.IsOpen() and name ~= "Draw" and name ~= "Market" and name ~= "Social" and name ~= "Help" then
 				local render = renderers[name]
 				if render then
 					render(lastArg[name])

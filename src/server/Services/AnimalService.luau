@@ -103,10 +103,14 @@ local function buildPenStructure(folder: Instance, lotCF: CFrame, penId: string)
 	rail(Vector3.new(hw, 0, -hd), Vector3.new(hw, 0, -2.5))
 	rail(Vector3.new(hw, 0, 2.5), Vector3.new(hw, 0, hd))
 	-- пол
-	local floorColor = if penId == "Coop" then Color3.fromRGB(214, 186, 120) elseif penId == "CowBarn" then Color3.fromRGB(150, 120, 80) else Color3.fromRGB(120, 180, 90)
-	make("Part", { Name = "Floor", Size = Vector3.new(w - 0.6, 0.3, d - 0.6), CFrame = lotCF * CFrame.new(0, 0.45, 0), Color = floorColor, Material = if penId == "SheepPen" then Enum.Material.Grass else Enum.Material.Ground, CanCollide = false }, folder)
+	local floorColor = if penId == "Coop" then Color3.fromRGB(214, 186, 120) elseif penId == "CowBarn" then Color3.fromRGB(150, 120, 80) elseif penId == "PigPen" then Color3.fromRGB(128, 96, 64) else Color3.fromRGB(120, 180, 90)
+	make("Part", { Name = "Floor", Size = Vector3.new(w - 0.6, 0.3, d - 0.6), CFrame = lotCF * CFrame.new(0, 0.45, 0), Color = floorColor, Material = if penId == "SheepPen" then Enum.Material.Grass elseif penId == "PigPen" then Enum.Material.Mud else Enum.Material.Ground, CanCollide = false }, folder)
+	if penId == "PigPen" then
+		-- лужица, в которой любят валяться поросята
+		make("Part", { Name = "Puddle", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 5, 5), CFrame = lotCF * CFrame.new(-6, 0.62, 3) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(96, 70, 44), Material = Enum.Material.Mud, CanCollide = false }, folder)
+	end
 	-- домик в глубине загона
-	local shedColor = if penId == "Coop" then Color3.fromRGB(196, 140, 80) elseif penId == "CowBarn" then Color3.fromRGB(176, 56, 48) else Color3.fromRGB(110, 150, 200)
+	local shedColor = if penId == "Coop" then Color3.fromRGB(196, 140, 80) elseif penId == "CowBarn" then Color3.fromRGB(176, 56, 48) elseif penId == "PigPen" then Color3.fromRGB(236, 150, 160) else Color3.fromRGB(110, 150, 200)
 	local shed = lotCF * CFrame.new(-hw - 3.5, 0, 0)
 	make("Part", { Name = "Shed", Size = Vector3.new(6, 6, 10), CFrame = shed * CFrame.new(0, 3, 0), Color = shedColor, Material = Enum.Material.WoodPlanks }, folder)
 	make("WedgePart", { Name = "ShedRoofL", Size = Vector3.new(10.6, 2.6, 3.4), CFrame = shed * CFrame.new(-1.6, 7.3, 0) * CFrame.Angles(0, math.rad(-90), 0) * CFrame.Angles(0, math.pi, 0), Color = Color3.fromRGB(70, 60, 60), Material = Enum.Material.Slate }, folder)
@@ -255,6 +259,20 @@ function AnimalService.RefreshPenStatus(session: any, penId: string)
 	local def = (Config.Pens :: any)[penId]
 	local lotPrompt = station:FindFirstChild("LotPrompt") :: ProximityPrompt?
 	local care = station:FindFirstChild("CarePrompt") :: ProximityPrompt?
+	local zoneOpen = S.Expansion.IsOpen(session, GameData.ZoneOfPen(penId))
+	if lotPrompt then
+		lotPrompt.Enabled = zoneOpen
+	end
+	if not zoneOpen then
+		-- зона расширения ещё заросла: загона не видно
+		if label then
+			label.Text = ""
+		end
+		if care then
+			care:Destroy()
+		end
+		return
+	end
 	if pen then
 		if label then
 			label.Text = penSummary(session, penId)
@@ -301,8 +319,9 @@ function AnimalService.RenderPen(session: any, penId: string)
 	session.AnimalModels[penId] = {}
 	local lot = session.Plot.PenLots[penId]
 	local pen = session.Data.Pens[penId]
-	lot.Transparency = if pen then 1 else 0.15
-	if pen then
+	local zoneOpen = S.Expansion.IsOpen(session, GameData.ZoneOfPen(penId))
+	lot.Transparency = if pen or not zoneOpen then 1 else 0.15
+	if pen and zoneOpen then
 		local folder = Instance.new("Folder")
 		folder.Name = name
 		local lotCF = lot.CFrame * CFrame.new(0, -0.2, 0)
@@ -658,7 +677,7 @@ function AnimalService.Cleanup(session: any)
 	if session.Plot then
 		for _, penId in Config.PenOrder do
 			local lot = session.Plot.PenLots[penId]
-			lot.Transparency = 0.15
+			lot.Transparency = if GameData.ZoneOfPen(penId) then 1 else 0.15
 			local station = lot:FindFirstChild("Station")
 			if station then
 				local label = station:FindFirstChild("Text", true) :: TextLabel?

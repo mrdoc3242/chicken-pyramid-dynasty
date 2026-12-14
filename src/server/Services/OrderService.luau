@@ -32,7 +32,7 @@ local function pool(session: any): { { Id: string, Kind: string } }
 	local data = session.Data
 	local out = {}
 	for _, c in Config.Crops do
-		if data.Level >= c.Level then
+		if data.Level >= c.Level and (not c.Event or GameData.EventActive(c.Event)) then
 			table.insert(out, { Id = c.Id, Kind = "Crop" })
 		end
 	end
@@ -46,7 +46,7 @@ local function pool(session: any): { { Id: string, Kind: string } }
 		table.insert(out, { Id = id, Kind = "Animal" })
 	end
 	for _, r in Config.Recipes do
-		if data.Buildings[r.Building] and data.Level >= r.Level and r.Building ~= "FeedMill" then
+		if data.Buildings[r.Building] and r.Building ~= "FeedMill" and not GameData.RecipeLock(data.Level, data.Expansions or 0, r) then
 			table.insert(out, { Id = r.Id, Kind = "Goods" })
 		end
 	end
@@ -123,6 +123,7 @@ function OrderService.Deliver(session: any, slot: any): (boolean, string?)
 	S.Farm.AddXp(session, o.Xp)
 	session.Data.Stats.Orders += 1
 	S.Rewards.Track(session, "Order", 1)
+	S.Events.OnOrderDelivered(session)
 	S.Players.Fx(session.Player, "OrderDone", { Customer = o.Customer, Coins = o.Coins, Xp = o.Xp })
 	session.Data.Orders[slot] = { Items = {}, Coins = 0, Xp = 0, Customer = o.Customer, NextAt = os.time() + GameData.Seconds("OrderDelay") }
 	OrderService.RenderBoard(session)
@@ -193,7 +194,16 @@ function OrderService.Init(services: any)
 	P.RegisterAction("DiscardOrder", function(session, payload): ...any
 		return OrderService.Discard(session, payload)
 	end)
-	P.RegisterPrompt("Orders", true, function(session)
+	P.RegisterPrompt("Orders", false, function(session, _prompt, owner)
+		if owner and owner ~= session then
+			-- доска соседа: можно помочь с его заказами
+			P.Fx(session.Player, "Open", { Name = "Help", Arg = owner.UserId })
+			return
+		end
+		if not owner then
+			P.Notify(session.Player, "Эта ферма свободна", "info")
+			return
+		end
 		P.Fx(session.Player, "Open", { Name = "Orders" })
 	end)
 end

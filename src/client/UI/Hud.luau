@@ -247,15 +247,18 @@ local function buildMenu()
 	menuButton("Rewards", "🎁", "Награды", Color3.fromRGB(255, 150, 60), 6, "<b>Награды</b>\nЕжедневный подарок и задания дня.", function()
 		App.Open("Rewards")
 	end)
-	menuButton("Social", "🏆", "Рейтинг", Color3.fromRGB(150, 100, 255), 7, "<b>Соседи и рейтинг</b>\nХодите в гости, ставьте лайки, смотрите лучших фермеров.", function()
+	menuButton("Social", "🏆", "Соседи", Color3.fromRGB(150, 100, 255), 7, "<b>Соседи, друзья и рейтинг</b>\nХодите в гости, помогайте с заказами, ставьте лайки.", function()
 		App.Open("Social")
 	end)
-	menuButton("Invite", "💌", "Друзья", Color3.fromRGB(255, 120, 170), 8, "<b>Пригласить друга</b>\nПозовите друзей на ферму.", invite)
-	menuButton("Home", "🏠", "Домой", Color3.fromRGB(110, 190, 110), 9, "<b>Домой</b>\nТелепорт на ваш участок.", function()
+	menuButton("Events", "📅", "События", Color3.fromRGB(110, 170, 255), 8, "<b>События</b>\nЦели недели и сезонная ярмарка.", function()
+		App.Open("Events")
+	end)
+	menuButton("Invite", "💌", "Друзья", Color3.fromRGB(255, 120, 170), 9, "<b>Пригласить друга</b>\nПозовите друзей на ферму.", invite)
+	menuButton("Home", "🏠", "Домой", Color3.fromRGB(110, 190, 110), 10, "<b>Домой</b>\nТелепорт на ваш участок.", function()
 		App.Action("TeleportHome")
 	end)
 	local musicButton: TextButton
-	musicButton = menuButton("Music", "🔊", "Музыка", Color3.fromRGB(90, 160, 200), 10, "<b>Музыка</b>\nВключить или выключить фоновую музыку.", function()
+	musicButton = menuButton("Music", "🔊", "Музыка", Color3.fromRGB(90, 160, 200), 11, "<b>Музыка</b>\nВключить или выключить фоновую музыку.", function()
 		if App.Music then
 			local on = App.Music.Toggle()
 			local glyph = musicButton:FindFirstChild("Glyph", true) :: TextLabel?
@@ -264,7 +267,7 @@ local function buildMenu()
 			end
 		end
 	end)
-	menuButton("Help", "❓", "Помощь", Color3.fromRGB(120, 120, 150), 11, "<b>Помощь</b>\nЗапустить обучение заново.", function()
+	menuButton("Help", "❓", "Помощь", Color3.fromRGB(120, 120, 150), 12, "<b>Помощь</b>\nЗапустить обучение заново.", function()
 		if App.StartTutorial then
 			App.StartTutorial(true)
 		end
@@ -427,16 +430,21 @@ local function refreshGoal(state: any)
 			end
 		end
 	end
+	local opened = state.Expansion and state.Expansion.Count or 0
+	local nextZone = Config.Expansions[opened + 1]
+	local zoneReady = nextZone ~= nil and state.Level >= nextZone.Level
 	local nextBuild: any = nil
 	for _, id in Config.PenOrder do
 		local def = (Config.Pens :: any)[id]
-		if not state.Pens[id] and state.Level >= def.Level and state.Coins >= def.Cost then
+		local zone = GameData.ZoneOfPen(id)
+		if not state.Pens[id] and (zone == nil or zone <= opened) and state.Level >= def.Level and state.Coins >= def.Cost then
 			nextBuild = nextBuild or { Kind = "Pen", Id = id, Def = def }
 		end
 	end
 	for _, id in Config.BuildingOrder do
 		local def = (Config.Buildings :: any)[id]
-		if not state.Buildings[id] and state.Level >= def.Level and state.Coins >= def.Cost then
+		local zone = GameData.ZoneOfBuilding(id)
+		if not state.Buildings[id] and (zone == nil or zone <= opened) and state.Level >= def.Level and state.Coins >= def.Cost then
 			nextBuild = nextBuild or { Kind = "Building", Id = id, Def = def }
 		end
 	end
@@ -467,6 +475,10 @@ local function refreshGoal(state: any)
 		local id = readyBuilding
 		setGoal("📦", C.Green, "Заберите товары", (Config.Buildings :: any)[id].Name .. ": продукция готова.", function()
 			App.Open("Building", id)
+		end)
+	elseif zoneReady and nextZone then
+		setGoal(nextZone.Icon, C.Teal, "Новая земля: " .. nextZone.Name, "Земля за задним забором ждёт вас — откройте её бесплатно!", function()
+			App.Open("Expand")
 		end)
 	elseif rewards and rewards.DailyCanClaim then
 		setGoal("🎁", Color3.fromRGB(255, 150, 60), "Подарок дня", "Заберите ежедневную награду.", function()
@@ -537,6 +549,37 @@ local function refreshStatic(state: any)
 	end
 	badges.Rewards.Visible = rewardCount > 0
 	badges.Rewards.Text = tostring(rewardCount)
+	local eventCount = 0
+	if rewards then
+		for _, g in rewards.Weekly or {} do
+			if not g.Claimed and g.Progress >= g.Goal then
+				eventCount += 1
+			end
+		end
+		if rewards.WeeklyChestReady then
+			eventCount += 1
+		end
+	end
+	if state.Event then
+		for _, o in state.Event.Orders do
+			if o.NextAt == 0 and hasAll(state, o.Items) then
+				eventCount += 1
+			end
+		end
+	end
+	badges.Events.Visible = eventCount > 0
+	badges.Events.Text = tostring(eventCount)
+	local eventButton = buttons.Events
+	if eventButton then
+		local glyph = eventButton:FindFirstChild("Glyph") :: TextLabel?
+		local caption = eventButton:FindFirstChild("Caption") :: TextLabel?
+		if glyph then
+			glyph.Text = if state.Event then "❄" else "📅"
+		end
+		if caption then
+			caption.Text = if state.Event then "Ярмарка" else "События"
+		end
+	end
 	local a = animalInfo(state)
 	local ripe = fieldCounts(state)
 	local farmCount = ripe + a.Ready
@@ -672,10 +715,12 @@ function Hud.Banner(title: string, text: string, options: BannerOptions?)
 	for _, c in bannerHolder:GetChildren() do
 		c:Destroy()
 	end
+	local _, breaks = string.gsub(text, "\n", "")
+	local extra = math.min(breaks, 3) * 24
 	local frame = Theme.New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, -160),
-		Size = UDim2.fromOffset(620, opts.ButtonText and 134 or 96),
+		Position = UDim2.new(0.5, 0, 0, -160 - extra),
+		Size = UDim2.fromOffset(620, (if opts.ButtonText then 134 else 96) + extra),
 		BackgroundColor3 = opts.Color or Color3.fromRGB(70, 48, 16),
 		BackgroundTransparency = 0.04,
 		Parent = bannerHolder,
@@ -684,7 +729,7 @@ function Hud.Banner(title: string, text: string, options: BannerOptions?)
 	Theme.Stroke(frame, C.Gold, 3)
 	Theme.Gradient(frame, Color3.new(1, 1, 1), Color3.fromRGB(170, 160, 150))
 	Theme.Label({ Text = title, Font = Theme.FontBlack, TextColor3 = C.Gold, Size = UDim2.new(1, -24, 0, 36), Position = UDim2.fromOffset(12, 10), MaxTextSize = 30, Parent = frame })
-	Theme.Label({ Text = text, Size = UDim2.new(1, -24, 0, 36), Position = UDim2.fromOffset(12, 48), MaxTextSize = 18, Parent = frame })
+	Theme.Label({ Text = text, Size = UDim2.new(1, -24, 0, 36 + extra), Position = UDim2.fromOffset(12, 48), MaxTextSize = 18, Parent = frame })
 	if opts.ButtonText and opts.OnButton then
 		local cb = opts.OnButton
 		Theme.Button({
@@ -702,7 +747,7 @@ function Hud.Banner(title: string, text: string, options: BannerOptions?)
 	TweenService:Create(frame, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, 0) }):Play()
 	task.delay(opts.Duration or 6, function()
 		if frame.Parent then
-			local t = TweenService:Create(frame, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0.5, 0, 0, -170) })
+			local t = TweenService:Create(frame, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0.5, 0, 0, -170 - extra) })
 			t:Play()
 			t.Completed:Wait()
 			frame:Destroy()

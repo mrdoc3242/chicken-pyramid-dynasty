@@ -19,17 +19,24 @@ local Layout = {
 	Fields = {} :: { Vector3 },
 	Pens = {
 		Coop = Vector3.new(-31, 0, -24),
-		CowBarn = Vector3.new(-31, 0, -4),
-		SheepPen = Vector3.new(-31, 0, 16),
+		-- загоны в зонах расширения (за задним забором)
+		PigPen = Vector3.new(-33, 0, 74),
+		CowBarn = Vector3.new(3, 0, 74),
+		SheepPen = Vector3.new(39, 0, 74),
 	},
 	PenSize = Vector2.new(26, 14),
 	Buildings = {
 		FeedMill = Vector3.new(-40, 0, 42),
 		Bakery = Vector3.new(-20, 0, 42),
-		Dairy = Vector3.new(0, 0, 42),
 		SugarMill = Vector3.new(20, 0, 42),
-		Loom = Vector3.new(40, 0, 42),
+		TruffleKitchen = Vector3.new(-36, 0, 95),
+		Dairy = Vector3.new(0, 0, 95),
+		Loom = Vector3.new(36, 0, 95),
 	},
+	-- Зоны расширения: центр по X (в порядке Config.Expansions) и табличка «Продаётся».
+	Zones = { -36, 0, 36 },
+	ZoneSignZ = 63,
+	Farmhouse = Vector3.new(42, 0, 43),
 	Barn = Vector3.new(28, 0, 19),
 	Stall = Vector3.new(26, 0, -44),
 	OrderBoard = Vector3.new(-24, 0, -46),
@@ -63,6 +70,16 @@ export type PlotRecord = {
 	ChickSign: BasePart,
 	Spawn: CFrame,
 	Dynamic: Folder,
+	Zones: { ZoneRecord },
+}
+
+export type ZoneRecord = {
+	Index: number,
+	Folder: Folder,
+	Overgrowth: Folder,
+	Sign: Model,
+	Title: TextLabel,
+	Body: TextLabel,
 }
 
 local function make(className: string, props: { [string]: any }, parent: Instance?): any
@@ -334,6 +351,62 @@ local function buildSign(parent: Instance, cf: CFrame): (BasePart, TextLabel, Te
 	return sign, owner, info
 end
 
+-- Земля расширений за задним забором: дорожки, забор и три заросшие зоны с табличками.
+local function buildExpansions(plot: Model, cf: CFrame)
+	local size = Config.Map.PlotSize
+	local depth = Config.Map.ExpansionDepth
+	local half = size / 2
+	local folder = make("Folder", { Name = "Expansions" }, plot)
+	local zCenter = half + depth / 2
+	make("Part", { Name = "ExpansionGround", Size = Vector3.new(size, 2, depth), CFrame = cf * CFrame.new(0, -1, zCenter), Color = Color3.fromRGB(100, 170, 66), Material = Enum.Material.Grass }, folder)
+	make("Part", { Name = "ExpansionBorder", Size = Vector3.new(size + 2, 1.6, depth + 2), CFrame = cf * CFrame.new(0, -1.3, zCenter), Color = Color3.fromRGB(130, 100, 64), Material = Enum.Material.Ground }, folder)
+	local pathColor = Color3.fromRGB(196, 164, 116)
+	-- дорожка от заднего двора к калитке и поперечная дорожка вдоль зон
+	make("Part", { Name = "GatePath", Size = Vector3.new(8, 0.3, 26), CFrame = cf * CFrame.new(0, 0.1, 48), Color = pathColor, Material = Enum.Material.Ground, CanCollide = false }, folder)
+	make("Part", { Name = "ZonePath", Size = Vector3.new(104, 0.3, 5), CFrame = cf * CFrame.new(0, 0.1, half + 6), Color = pathColor, Material = Enum.Material.Ground, CanCollide = false }, folder)
+	local function w(x: number, z: number): Vector3
+		return (cf * CFrame.new(x, 0, z)).Position
+	end
+	local fence = make("Folder", { Name = "Fence" }, folder)
+	Decor.Wall(fence, w(-half + 1, half + depth - 1), w(half - 1, half + depth - 1))
+	Decor.Wall(fence, w(-half + 1, half + 1), w(-half + 1, half + depth - 1))
+	Decor.Wall(fence, w(half - 1, half + 1), w(half - 1, half + depth - 1))
+
+	for i, x in Layout.Zones do
+		local def = Config.Expansions[i]
+		local zone = make("Folder", { Name = "Zone_" .. i }, folder)
+		zone:SetAttribute("ZoneIndex", i)
+		-- заросли: высокая трава, кусты, камни и пеньки
+		local over = make("Folder", { Name = "Overgrowth" }, zone)
+		local zFrom, zTo = half + 10, half + depth - 3
+		make("Part", { Name = "Weeds", Size = Vector3.new(33, 0.3, zTo - zFrom), CFrame = cf * CFrame.new(x, 0.1, (zFrom + zTo) / 2), Color = Color3.fromRGB(70, 120, 46), Material = Enum.Material.LeafyGrass, CanCollide = false }, over)
+		local rng = Random.new(1000 + i * 77)
+		for _ = 1, 9 do
+			Decor.Bush(over, w(x + rng:NextNumber(-14, 14), rng:NextNumber(zFrom + 2, zTo - 2)), rng:NextNumber(0.9, 1.5))
+		end
+		for _ = 1, 4 do
+			Decor.Rock(over, w(x + rng:NextNumber(-14, 14), rng:NextNumber(zFrom + 2, zTo - 2)) + Vector3.new(0, 0.2, 0), rng:NextNumber(1.2, 2.2))
+		end
+		for _ = 1, 3 do
+			local p = cf * CFrame.new(x + rng:NextNumber(-13, 13), 0, rng:NextNumber(zFrom + 3, zTo - 3))
+			make("Part", { Name = "Stump", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 2.2, 2.2), CFrame = p * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(120, 84, 50), Material = Enum.Material.Wood }, over)
+		end
+		-- табличка «Новая земля»
+		local signModel = make("Model", { Name = "SaleSign" }, zone)
+		local signCF = cf * CFrame.new(x, 0, Layout.ZoneSignZ)
+		for _, sx in { -4.2, 4.2 } do
+			make("Part", { Name = "SignLeg", Size = Vector3.new(0.6, 5, 0.6), CFrame = signCF * CFrame.new(sx, 2.5, 0), Color = Color3.fromRGB(110, 76, 46), Material = Enum.Material.Wood }, signModel)
+		end
+		local board = make("Part", { Name = "SignBoard", Size = Vector3.new(10, 4.4, 0.4), CFrame = signCF * CFrame.new(0, 6, 0), Color = Color3.fromRGB(30, 22, 16) }, signModel)
+		local title, body = surfaceText(board, Enum.NormalId.Front, def.Icon .. " " .. def.Name, 30)
+		body.Text = ""
+		local p = prompt(board, "ExpansionPrompt", "Expansion", "Новая земля", def.Name, { Id = i })
+		p.MaxActivationDistance = 14
+		signModel.PrimaryPart = board
+		local _ = title
+	end
+end
+
 local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
 	local plot = make("Model", { Name = "Plot_" .. index }, parent)
 	plot:SetAttribute("PlotIndex", index)
@@ -389,6 +462,7 @@ local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
 
 	make("Part", { Name = "SpawnPoint", Size = Vector3.one, CFrame = at(Layout.Spawn), Transparency = 1, CanCollide = false, CanQuery = false }, plot)
 	make("Folder", { Name = "Dynamic" }, plot)
+	buildExpansions(plot, cf)
 
 	Decor.DecoratePlot(plot, cf)
 	return plot
@@ -570,6 +644,7 @@ end
 local function build(): Model
 	local map = make("Model", { Name = Config.Map.ExistingMapName }, nil)
 
+	map:SetAttribute("MapVersion", Config.Map.MapVersion)
 	local baseplate = Workspace:FindFirstChild("Baseplate")
 	if baseplate then
 		baseplate:Destroy()
@@ -628,6 +703,11 @@ end
 function MapBuilder.Build(): { Plots: { PlotRecord }, Square: Model }
 	Decor.SetupLighting()
 	local map = Workspace:FindFirstChild(Config.Map.ExistingMapName) :: Model?
+	if map and map:GetAttribute("MapVersion") ~= Config.Map.MapVersion then
+		-- карта, сохранённая в файле старой версией игры: пересобираем
+		map:Destroy()
+		map = nil
+	end
 	if not map then
 		map = build()
 	end
@@ -660,6 +740,21 @@ function MapBuilder.Build(): { Plots: { PlotRecord }, Square: Model }
 			slots[s] = slotFolder:FindFirstChild("Slot_" .. s) :: BasePart
 		end
 		local sign = plot:FindFirstChild("FarmSign") :: BasePart
+		local zones: { ZoneRecord } = {}
+		local expFolder = plot:FindFirstChild("Expansions") :: Folder
+		for z = 1, #Config.Expansions do
+			local zf = expFolder:FindFirstChild("Zone_" .. z) :: Folder
+			local signModel = zf:FindFirstChild("SaleSign") :: Model
+			local board = signModel:FindFirstChild("SignBoard") :: BasePart
+			zones[z] = {
+				Index = z,
+				Folder = zf,
+				Overgrowth = zf:FindFirstChild("Overgrowth") :: Folder,
+				Sign = signModel,
+				Title = label(board, { "Gui", "Frame", "Title" }),
+				Body = label(board, { "Gui", "Frame", "Body" }),
+			}
+		end
 		table.insert(plotsOut, {
 			Index = i,
 			Model = plot,
@@ -678,6 +773,7 @@ function MapBuilder.Build(): { Plots: { PlotRecord }, Square: Model }
 			ChickSign = plot:FindFirstChild("ChickSign") :: BasePart,
 			Spawn = (plot:FindFirstChild("SpawnPoint") :: BasePart).CFrame,
 			Dynamic = plot:FindFirstChild("Dynamic") :: Folder,
+			Zones = zones,
 		})
 	end
 

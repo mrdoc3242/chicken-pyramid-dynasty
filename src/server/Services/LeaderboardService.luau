@@ -86,6 +86,7 @@ function LeaderboardService.Like(session: any, targetUserId: any): (boolean, str
 	S.Rewards.Track(session, "Like", 1)
 	S.Players.Fx(target.Player, "Liked", { Name = session.Player.DisplayName })
 	S.Players.Notify(target.Player, string.format("❤ %s поставил(а) лайк вашей ферме!", session.Player.DisplayName), "gold")
+	S.Social.Log(target, session.Player.DisplayName, "поставил(а) ❤ вашей ферме")
 	LeaderboardService.UpdateStats(target)
 	S.Players.MarkDirty(target)
 	S.Players.MarkDirty(session)
@@ -102,9 +103,17 @@ function LeaderboardService.Neighbors(session: any): { any }
 			for _ in s.Data.Stall do
 				listings += 1
 			end
+			local ready = 0
+			for _, o in s.Data.Orders do
+				if o.NextAt == 0 then
+					ready += 1
+				end
+			end
 			table.insert(out, {
 				UserId = s.UserId,
 				Name = s.Player.DisplayName,
+				Friend = S.Social.IsFriend(session.Player, s.UserId),
+				Orders = ready,
 				Level = s.Data.Level,
 				Likes = s.Data.Likes,
 				Liked = g.Day == today() and g.Farms[tostring(s.UserId)] == true,
@@ -113,6 +122,9 @@ function LeaderboardService.Neighbors(session: any): { any }
 		end
 	end
 	table.sort(out, function(a, b)
+		if a.Friend ~= b.Friend then
+			return a.Friend
+		end
 		return a.Level > b.Level
 	end)
 	return out
@@ -224,6 +236,8 @@ function LeaderboardService.Init(services: any)
 			TopXp = LeaderboardService.Top.Xp,
 			TopLikes = LeaderboardService.Top.Likes,
 			LikesLeft = LeaderboardService.LikesLeft(session),
+			HelpsLeft = S.Social.HelpsLeft(session),
+			Visitors = session.Data.Visitors,
 		}
 	end)
 	P.RegisterAction("Visit", function(session, payload): ...any
@@ -231,8 +245,19 @@ function LeaderboardService.Init(services: any)
 		if not target or not target.Plot then
 			return false, "Фермер уже ушёл"
 		end
+		if target == session then
+			S.Players.TeleportCharacter(session.Player, target.Plot.Spawn)
+			return true, "Вы дома"
+		end
 		S.Players.TeleportCharacter(session.Player, target.Plot.Spawn)
-		return true, "Вы в гостях у " .. target.Player.DisplayName
+		local now = os.time()
+		session.LastVisit = session.LastVisit or {}
+		if (session.LastVisit[target.UserId] or 0) + 300 < now then
+			session.LastVisit[target.UserId] = now
+			S.Social.Log(target, session.Player.DisplayName, "заглянул(а) в гости")
+			S.Players.Notify(target.Player, string.format("👋 %s пришёл(ла) к вам в гости!", session.Player.DisplayName), "info")
+		end
+		return true, "Вы в гостях у " .. target.Player.DisplayName .. ". Можно помочь с заказами на доске и поставить ❤ у входа!"
 	end)
 	P.RegisterPrompt("Like", false, function(session, _prompt, owner)
 		if not owner then

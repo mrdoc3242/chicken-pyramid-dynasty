@@ -349,9 +349,46 @@ function ModelFactory.BuildSheep(root: CFrame, name: string?, rainbow: boolean?)
 	return model
 end
 
+-- Поросёнок: розовое круглое тело, пятачок, ушки-треугольники и хвостик-завиток.
+function ModelFactory.BuildPig(root: CFrame, name: string?): Model
+	local model = Instance.new("Model")
+	model.Name = "Pig"
+	local pink = Color3.fromRGB(255, 182, 190)
+	local dark = Color3.fromRGB(235, 130, 150)
+	local bodyCF = root * CFrame.new(0, 2, 0)
+	local body = part({ Name = "Body", Size = Vector3.new(2.8, 2.5, 3.8), Color = pink, CFrame = bodyCF, Mesh = Enum.MeshType.Sphere, CanQuery = true })
+	body.Parent = model
+	model.PrimaryPart = body
+	local headCF = bodyCF * CFrame.new(0, 0.4, -1.9)
+	part({ Name = "Head", Size = Vector3.new(2, 1.9, 1.8), Color = pink, CFrame = headCF, Mesh = Enum.MeshType.Sphere }).Parent = model
+	part({ Name = "Snout", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 0.9, 0.9), Color = dark, CFrame = headCF * CFrame.new(0, -0.15, -0.95) * CFrame.Angles(0, math.rad(90), 0) }).Parent = model
+	for _, side in { -1, 1 } do
+		part({ Name = "Nostril", Size = Vector3.new(0.14, 0.22, 0.1), Color = Color3.fromRGB(150, 60, 80), CFrame = headCF * CFrame.new(side * 0.18, -0.15, -1.21), Mesh = Enum.MeshType.Sphere }).Parent = model
+		part({ Name = "Eye", Size = Vector3.new(0.26, 0.3, 0.18), Color = Color3.fromRGB(20, 20, 20), CFrame = headCF * CFrame.new(side * 0.5, 0.35, -0.8), Mesh = Enum.MeshType.Sphere }).Parent = model
+		part({ Name = "Cheek", Size = Vector3.new(0.4, 0.25, 0.12), Color = Color3.fromRGB(255, 140, 160), CFrame = headCF * CFrame.new(side * 0.68, -0.05, -0.72), Mesh = Enum.MeshType.Sphere }).Parent = model
+		part({ Name = "Ear", ClassName = "WedgePart", Size = Vector3.new(0.2, 0.7, 0.6), Color = dark, CFrame = headCF * CFrame.new(side * 0.6, 1, 0) * CFrame.Angles(math.rad(-20), 0, side * math.rad(-15)) }).Parent = model
+		for _, z in { -1.1, 1.1 } do
+			part({ Name = "Leg", Size = Vector3.new(0.55, 1, 0.55), Color = pink, CFrame = root * CFrame.new(side * 0.8, 0.5, z) }).Parent = model
+			part({ Name = "Hoof", Size = Vector3.new(0.6, 0.22, 0.6), Color = Color3.fromRGB(120, 80, 70), CFrame = root * CFrame.new(side * 0.8, 0.11, z) }).Parent = model
+		end
+	end
+	for i = 0, 2 do
+		part({ Name = "Tail", Size = Vector3.new(0.18, 0.18, 0.45), Color = dark, CFrame = bodyCF * CFrame.new(math.sin(i * 2) * 0.18, 0.4 + i * 0.16, 1.95 + i * 0.08) * CFrame.Angles(0, i * 1.6, 0) }).Parent = model
+	end
+	-- немного земли на пятачке: свинка ищет трюфели
+	part({ Name = "Dirt", Size = Vector3.new(0.5, 0.15, 0.3), Color = Color3.fromRGB(110, 80, 50), CFrame = headCF * CFrame.new(0.2, -0.55, -1.1), Mesh = Enum.MeshType.Sphere }).Parent = model
+	if name then
+		nameTag(model, body, name, 2.8)
+	end
+	finish(model)
+	return model
+end
+
 -- Модель животного по типу из Config.Animals.
 function ModelFactory.BuildAnimal(kind: string, root: CFrame, name: string?): Model
-	if kind == "Cow" then
+	if kind == "Pig" then
+		return ModelFactory.BuildPig(root, name)
+	elseif kind == "Cow" then
 		return ModelFactory.BuildCow(root, name)
 	elseif kind == "Sheep" then
 		return ModelFactory.BuildSheep(root, name, false)

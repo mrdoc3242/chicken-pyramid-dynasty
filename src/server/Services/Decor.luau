@@ -173,7 +173,8 @@ local function isFree(pos: Vector3, margin: number): boolean
 	for i = 1, Config.Map.PlotCount do
 		local cf = plotCFrame(i)
 		local lp = cf:PointToObjectSpace(Vector3.new(pos.X, 0, pos.Z))
-		if math.abs(lp.X) < half and math.abs(lp.Z) < half then
+		-- участок вместе с землёй расширений за задним забором
+		if math.abs(lp.X) < half and lp.Z > -half and lp.Z < half + Config.Map.ExpansionDepth then
 			return false
 		end
 		-- дорожка от участка к площади
@@ -924,7 +925,9 @@ function Decor.DecoratePlot(plot: Model, cf: CFrame)
 		return (cf * CFrame.new(x, 0, z)).Position
 	end
 	-- Забор по периметру, вход спереди открыт
-	Decor.Wall(folder, w(-half + 1, half - 1), w(half - 1, half - 1))
+	-- задний забор с калиткой к расширениям
+	Decor.Wall(folder, w(-half + 1, half - 1), w(-5, half - 1))
+	Decor.Wall(folder, w(5, half - 1), w(half - 1, half - 1))
 	Decor.Wall(folder, w(-half + 1, -half + 1), w(-half + 1, half - 1))
 	Decor.Wall(folder, w(half - 1, -half + 1), w(half - 1, half - 1))
 	Decor.Wall(folder, w(-half + 1, -half + 1), w(-9, -half + 1))
@@ -936,7 +939,7 @@ function Decor.DecoratePlot(plot: Model, cf: CFrame)
 	Decor.Tree(folder, w(-50, -50), 12)
 	Decor.Tree(folder, w(50, -32), 13)
 	Decor.Birch(folder, w(-50, 28), 15)
-	Decor.Pine(folder, w(50, 50), 18)
+	Decor.Pine(folder, w(50, 8), 16)
 	Decor.HayBale(folder, cf * CFrame.new(40, 0, 14) * CFrame.Angles(0, math.rad(20), 0))
 	Decor.HayBale(folder, cf * CFrame.new(43, 0, 16) * CFrame.Angles(0, math.rad(-35), 0))
 	Decor.HayBale(folder, cf * CFrame.new(41.5, 3, 15) * CFrame.Angles(0, math.rad(80), 0))
@@ -1073,7 +1076,125 @@ local DECOR_BUILDERS: { [string]: (folder: Instance, cf: CFrame) -> () } = {
 	end,
 }
 
+-- Статуя курицы на постаменте (камень или золото).
+local function chickenStatue(folder: Instance, base: CFrame, gold: boolean)
+	local stone = if gold then Color3.fromRGB(255, 200, 60) else Color3.fromRGB(200, 196, 188)
+	local mat = if gold then Enum.Material.Foil else Enum.Material.Marble
+	part({ Size = Vector3.new(6, 1, 6), CFrame = base * CFrame.new(0, 0.5, 0), Color = Color3.fromRGB(150, 146, 140), Material = Enum.Material.Cobblestone }, folder)
+	part({ Size = Vector3.new(4.4, 3, 4.4), CFrame = base * CFrame.new(0, 2.5, 0), Color = Color3.fromRGB(225, 220, 210), Material = Enum.Material.Marble }, folder)
+	local top = base * CFrame.new(0, 4, 0)
+	part({ Shape = Enum.PartType.Ball, Size = Vector3.new(3.6, 3.2, 4.4), CFrame = top * CFrame.new(0, 1.7, 0), Color = stone, Material = mat }, folder)
+	part({ Shape = Enum.PartType.Ball, Size = Vector3.one * 2.2, CFrame = top * CFrame.new(0, 3.9, -1.5), Color = stone, Material = mat }, folder)
+	part({ ClassName = "WedgePart", Size = Vector3.new(0.6, 0.7, 0.8), CFrame = top * CFrame.new(0, 3.8, -2.9) * CFrame.Angles(math.rad(-90), 0, 0), Color = stone, Material = mat }, folder)
+	part({ Size = Vector3.new(0.5, 1, 1.4), CFrame = top * CFrame.new(0, 5.2, -1.4), Color = stone, Material = mat }, folder)
+	part({ ClassName = "WedgePart", Size = Vector3.new(1.4, 2, 1.6), CFrame = top * CFrame.new(0, 3.2, 2.2), Color = stone, Material = mat }, folder)
+	if gold then
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Texture = SPARKLE
+		sparkle.Rate = 6
+		sparkle.Lifetime = NumberRange.new(1, 1.6)
+		sparkle.Speed = NumberRange.new(0.5, 1.5)
+		sparkle.SpreadAngle = Vector2.new(180, 180)
+		sparkle.Color = ColorSequence.new(Color3.fromRGB(255, 230, 120))
+		sparkle.Size = NumberSequence.new(0.5)
+		sparkle.Parent = folder:FindFirstChildWhichIsA("BasePart", false) or folder
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 210, 110)
+		light.Range = 12
+		light.Brightness = 1.2
+		light.Parent = sparkle.Parent
+	end
+end
+
+local function giftBox(folder: Instance, cf: CFrame, size: number, color: Color3)
+	part({ Size = Vector3.one * size, CFrame = cf * CFrame.new(0, size / 2, 0), Color = color, Material = Enum.Material.SmoothPlastic }, folder)
+	detail({ Size = Vector3.new(size + 0.05, size + 0.05, size * 0.18), CFrame = cf * CFrame.new(0, size / 2, 0), Color = Color3.fromRGB(255, 230, 120) }, folder)
+	detail({ Size = Vector3.new(size * 0.18, size + 0.05, size + 0.05), CFrame = cf * CFrame.new(0, size / 2, 0), Color = Color3.fromRGB(255, 230, 120) }, folder)
+end
+
+local EXTRA_BUILDERS: { [string]: (folder: Instance, cf: CFrame) -> () } = {
+	Statue = function(folder, cf)
+		chickenStatue(folder, cf * CFrame.new(-44, 0, 14), false)
+	end,
+	GoldenStatue = function(folder, cf)
+		local f = Instance.new("Folder")
+		f.Name = "GoldenStatue"
+		f.Parent = folder
+		chickenStatue(f, cf * CFrame.new(-46, 0, 0), true)
+	end,
+	XmasTree = function(folder, cf)
+		local base = cf * CFrame.new(-37, 0, -4)
+		part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(3, 1.6, 1.6), CFrame = base * CFrame.new(0, 1.5, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(110, 76, 46), Material = Enum.Material.Wood }, folder)
+		local tiers = { { 2.5, 9 }, { 5.5, 7.4 }, { 8.4, 5.6 }, { 11, 3.8 } }
+		for i, t in tiers do
+			part({ Shape = Enum.PartType.Ball, Size = Vector3.new(t[2], 3.6, t[2]), CFrame = base * CFrame.new(0, t[1] + 1, 0), Color = Color3.fromRGB(40, 120 + i * 6, 60), Material = Enum.Material.Grass }, folder)
+		end
+		local colors = { Color3.fromRGB(230, 50, 60), Color3.fromRGB(255, 200, 40), Color3.fromRGB(70, 150, 240), Color3.fromRGB(240, 240, 255) }
+		local n = 0
+		for i, t in tiers do
+			for k = 1, 6 do
+				n += 1
+				local a = k / 6 * math.pi * 2 + i
+				local r = t[2] * 0.47
+				local bulb = detail({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.7, CFrame = base * CFrame.new(math.cos(a) * r, t[1] + 0.6, math.sin(a) * r), Color = colors[n % #colors + 1], Material = Enum.Material.Neon }, folder)
+				bulb:AddTag(Decor.BulbTag)
+			end
+		end
+		local star = detail({ Shape = Enum.PartType.Ball, Size = Vector3.one * 1.4, CFrame = base * CFrame.new(0, 14.4, 0), Color = Color3.fromRGB(255, 220, 60), Material = Enum.Material.Neon }, folder)
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 220, 120)
+		light.Range = 16
+		light.Parent = star
+		for i, c in { Color3.fromRGB(220, 60, 70), Color3.fromRGB(80, 150, 230), Color3.fromRGB(120, 200, 90) } do
+			giftBox(folder, base * CFrame.new(-3 + i * 1.8, 0, -4.2) * CFrame.Angles(0, i, 0), 1.3, c)
+		end
+	end,
+	Snowman = function(folder, cf)
+		local base = cf * CFrame.new(-23, 0, -6)
+		local snow = Color3.fromRGB(245, 248, 255)
+		part({ Shape = Enum.PartType.Ball, Size = Vector3.one * 4.4, CFrame = base * CFrame.new(0, 2, 0), Color = snow, Material = Enum.Material.Snow }, folder)
+		part({ Shape = Enum.PartType.Ball, Size = Vector3.one * 3.3, CFrame = base * CFrame.new(0, 5.2, 0), Color = snow, Material = Enum.Material.Snow }, folder)
+		part({ Shape = Enum.PartType.Ball, Size = Vector3.one * 2.4, CFrame = base * CFrame.new(0, 7.6, 0), Color = snow, Material = Enum.Material.Snow }, folder)
+		detail({ ClassName = "WedgePart", Size = Vector3.new(0.4, 0.4, 1.4), CFrame = base * CFrame.new(0, 7.6, -1.6) * CFrame.Angles(0, math.pi, 0), Color = Color3.fromRGB(250, 130, 40) }, folder)
+		for _, x in { -0.45, 0.45 } do
+			detail({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.35, CFrame = base * CFrame.new(x, 8, -1.05), Color = Color3.fromRGB(20, 20, 24) }, folder)
+		end
+		for i = 0, 2 do
+			detail({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.4, CFrame = base * CFrame.new(0, 4.6 + i * 0.6, -1.6), Color = Color3.fromRGB(20, 20, 24) }, folder)
+		end
+		part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 2.6, 2.6), CFrame = base * CFrame.new(0, 8.7, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(200, 40, 50) }, folder)
+		part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.2, 1.6, 1.6), CFrame = base * CFrame.new(0, 9.3, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(200, 40, 50) }, folder)
+		detail({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.6, CFrame = base * CFrame.new(0, 10.1, 0), Color = snow }, folder)
+		detail({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 2.6, 2.6), CFrame = base * CFrame.new(0, 6.6, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(60, 140, 220), Material = Enum.Material.Fabric }, folder)
+		for _, side in { -1, 1 } do
+			detail({ Size = Vector3.new(0.25, 0.25, 3), CFrame = base * CFrame.new(side * 2.4, 5.8, 0) * CFrame.Angles(0, math.rad(90), math.rad(side * 30)), Color = Color3.fromRGB(110, 76, 46), Material = Enum.Material.Wood }, folder)
+		end
+	end,
+	Sleigh = function(folder, cf)
+		local base = cf * CFrame.new(-28, 0, 14) * CFrame.Angles(0, math.rad(20), 0)
+		local red = Color3.fromRGB(200, 40, 50)
+		local gold = Color3.fromRGB(240, 190, 60)
+		for _, x in { -1.6, 1.6 } do
+			part({ Size = Vector3.new(0.3, 0.3, 7), CFrame = base * CFrame.new(x, 0.3, 0), Color = gold, Material = Enum.Material.Metal }, folder)
+			part({ Size = Vector3.new(0.3, 1.6, 0.3), CFrame = base * CFrame.new(x, 1, -3.2), Color = gold, Material = Enum.Material.Metal }, folder)
+			part({ Size = Vector3.new(0.3, 1, 0.3), CFrame = base * CFrame.new(x, 0.8, 2), Color = gold, Material = Enum.Material.Metal }, folder)
+		end
+		part({ Size = Vector3.new(3.6, 1.6, 5.6), CFrame = base * CFrame.new(0, 2, 0), Color = red, Material = Enum.Material.WoodPlanks }, folder)
+		part({ Size = Vector3.new(3.6, 2, 0.6), CFrame = base * CFrame.new(0, 3.4, 2.5), Color = red, Material = Enum.Material.WoodPlanks }, folder)
+		part({ Size = Vector3.new(3.7, 0.25, 5.7), CFrame = base * CFrame.new(0, 2.85, 0), Color = gold, Material = Enum.Material.Metal }, folder)
+		local colors = { Color3.fromRGB(80, 150, 230), Color3.fromRGB(120, 200, 90), Color3.fromRGB(240, 120, 170), Color3.fromRGB(255, 200, 60) }
+		for i, c in colors do
+			giftBox(folder, base * CFrame.new(if i % 2 == 0 then 0.8 else -0.8, 2.8 + (if i > 2 then 1.2 else 0), -1.4 + (i % 2) * 1.6), 1.1, c)
+		end
+	end,
+}
+
 function Decor.BuildItem(id: string, folder: Instance, plotCF: CFrame)
+	local extra = EXTRA_BUILDERS[id]
+	if extra then
+		extra(folder, plotCF)
+		return
+	end
 	local builder = DECOR_BUILDERS[id]
 	if builder then
 		builder(folder, plotCF)

@@ -78,6 +78,9 @@ local productHandlers: { [string]: (session: any) -> () } = {
 	end,
 	Feed_Pack = function(session)
 		local items: { [string]: number } = { ChickenFeed = 10 }
+		if session.Data.Pens.PigPen then
+			items.PigFeed = 10
+		end
 		if session.Data.Pens.CowBarn then
 			items.CowFeed = 10
 		end
@@ -97,6 +100,12 @@ local productHandlers: { [string]: (session: any) -> () } = {
 	Rainbow_Sheep = function(session)
 		S.Animals.AddRare(session, "RainbowSheep")
 	end,
+	Farm_Expansion = function(session)
+		local ok, msg = S.Expansion.Unlock(session, true)
+		if msg then
+			S.Players.Notify(session.Player, msg, if ok then "gold" else "warn")
+		end
+	end,
 	Decor_Gazebo = decorProduct("Gazebo"),
 	Decor_Fountain = decorProduct("Fountain"),
 	Decor_Balloon = decorProduct("Balloon"),
@@ -105,7 +114,10 @@ local productHandlers: { [string]: (session: any) -> () } = {
 -- Можно ли сейчас купить продукт (чтобы не продавать то, что выдать нельзя).
 function ShopService.CanBuy(session: any, key: string): (boolean, string?)
 	if key == "Rainbow_Sheep" and not session.Data.Pens.SheepPen then
-		return false, "Сначала постройте овчарню (уровень 7)"
+		return false, "Сначала откройте «Овечий холм» — там живут овечки"
+	end
+	if key == "Farm_Expansion" and not S.Expansion.Next(session) then
+		return false, "Вся земля уже открыта!"
 	end
 	for _, d in Config.Decor do
 		if d.Robux == key and session.Data.Decor[d.Id] then
@@ -248,8 +260,26 @@ function ShopService.Init(services: any)
 		session.Data.Daily.LastDay -= 1
 		session.Data.Quests.Day = -1
 		session.Data.LikesGiven = { Day = 0, Count = 0, Farms = {} }
+		session.Data.HelpsGiven = { Day = 0, Count = 0 }
+		session.Data.Weekly.Week = -1
 		P.MarkDirty(session)
-		return true, "Наступил новый день"
+		return true, "Наступил новый день и новая неделя"
+	end))
+	P.RegisterAction("DebugEventPoints", studioOnly(function(session): ...any
+		S.Events.AddPoints(session, 50)
+		S.Farm.AddItems(session, { Cranberry = 10 }, true)
+		return true, "+50 снежинок и 10 клюквы"
+	end))
+	P.RegisterAction("DebugWeekly", studioOnly(function(session): ...any
+		for _, g in session.Data.Weekly.List do
+			for _, def in Config.Weekly.Pool do
+				if def.Id == g.Id then
+					g.Progress = def.Goal
+				end
+			end
+		end
+		P.MarkDirty(session)
+		return true, "Все цели недели выполнены"
 	end))
 end
 
