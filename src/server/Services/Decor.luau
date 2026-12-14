@@ -32,10 +32,17 @@ local function part(props: { [string]: any }, parent: Instance?): BasePart
 	p.Anchored = true
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
+	local ellipsoid = props.Shape == Enum.PartType.Ball and typeof(props.Size) == "Vector3" and (props.Size.X ~= props.Size.Y or props.Size.Y ~= props.Size.Z)
 	for k, v in props do
-		if k ~= "ClassName" then
+		if k ~= "ClassName" and not (ellipsoid and k == "Shape") then
 			(p :: any)[k] = v
 		end
+	end
+	if ellipsoid then
+		-- у шара Roblox все стороны равны; «овал» делаем сферой-мешем
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = p
 	end
 	p.Parent = parent
 	return p

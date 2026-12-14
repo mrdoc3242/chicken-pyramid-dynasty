@@ -14,10 +14,17 @@ local function part(parent: Instance, props: { [string]: any }): BasePart
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Material = Enum.Material.SmoothPlastic
+	local ellipsoid = props.Shape == Enum.PartType.Ball and typeof(props.Size) == "Vector3" and (props.Size.X ~= props.Size.Y or props.Size.Y ~= props.Size.Z)
 	for k, v in props do
-		if k ~= "ClassName" then
+		if k ~= "ClassName" and not (ellipsoid and k == "Shape") then
 			(p :: any)[k] = v
 		end
+	end
+	if ellipsoid then
+		-- у шара Roblox все стороны равны; «овал» делаем сферой-мешем
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = p
 	end
 	p.Parent = parent
 	return p
@@ -57,9 +64,9 @@ function Scene.Hen(parent: Instance, cf: CFrame, scale: number, hat: boolean?, c
 	ball(m, head * CFrame.new(0, -0.38 * k, -0.52 * k), Vector3.new(0.22, 0.34, 0.2) * k, Color3.fromRGB(232, 52, 52))
 	-- глаза с бликом и румянец
 	for _, s in { -1, 1 } do
-		ball(m, head * CFrame.new(s * 0.3 * k, 0.15 * k, -0.48 * k), Vector3.new(0.24, 0.3, 0.16) * k, Color3.fromRGB(30, 26, 30))
-		ball(m, head * CFrame.new(s * 0.27 * k, 0.22 * k, -0.56 * k), Vector3.new(0.08, 0.08, 0.06) * k, Color3.new(1, 1, 1))
-		ball(m, head * CFrame.new(s * 0.45 * k, -0.12 * k, -0.36 * k), Vector3.new(0.12, 0.16, 0.22) * k, Color3.fromRGB(255, 160, 170))
+		ball(m, head * CFrame.new(s * 0.27 * k, 0.15 * k, -0.5 * k), Vector3.new(0.24, 0.32, 0.18) * k, Color3.fromRGB(30, 26, 30))
+		ball(m, head * CFrame.new(s * 0.25 * k, 0.24 * k, -0.585 * k), Vector3.new(0.09, 0.09, 0.05) * k, Color3.new(1, 1, 1))
+		ball(m, head * CFrame.new(s * 0.42 * k, -0.12 * k, -0.4 * k), Vector3.new(0.1, 0.16, 0.22) * k, Color3.fromRGB(255, 160, 170))
 	end
 	-- лапки
 	for _, s in { -1, 1 } do
@@ -184,7 +191,7 @@ function Scene.MountTutor(viewport: ViewportFrame): () -> ()
 	local hen = Scene.Hen(world, CFrame.Angles(0, math.pi, 0), 1, true, Color3.fromRGB(255, 252, 245))
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
-	camera.CFrame = CFrame.lookAt(Vector3.new(0.4, 2.7, 6.2), Vector3.new(0, 2.05, 0))
+	camera.CFrame = CFrame.lookAt(Vector3.new(0.6, 2.9, 7.6), Vector3.new(0, 2.15, 0))
 	camera.Parent = viewport
 	viewport.CurrentCamera = camera
 	viewport.LightDirection = Vector3.new(-0.5, -1, -0.6)

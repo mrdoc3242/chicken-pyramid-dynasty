@@ -19,13 +19,17 @@ local function p(parent: Instance, cf: CFrame, size: Vector3, color: Color3, sha
 	part.CastShadow = false
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
+	if shape == Enum.PartType.Ball and (size.X ~= size.Y or size.Y ~= size.Z) then
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = part
+	elseif shape then
+		part.Shape = shape
+	end
 	part.Size = size
 	part.CFrame = cf
 	part.Color = color
 	part.Material = material or Enum.Material.SmoothPlastic
-	if shape then
-		part.Shape = shape
-	end
 	part.Parent = parent
 	return part
 end
