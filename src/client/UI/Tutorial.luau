@@ -39,6 +39,8 @@ local nextButton: TextButton
 local skipStepButton: TextButton
 local skipAllButton: TextButton
 local iconBadge: Frame
+local portrait: Frame
+local typeToken = 0
 
 local active = false
 local stepIndex = 0
@@ -117,8 +119,8 @@ end
 local STEPS: { Step } = {
 	{
 		Icon = "🌻",
-		Title = "Добро пожаловать в Hen Haven!",
-		Text = "Это ваша ферма. Выращивайте урожай, ухаживайте за животными, стройте мастерские и выполняйте заказы жителей. Растите уровень и сделайте ферму самой уютной на сервере!\n\nПокажем всё за минуту.",
+		Title = "Ко-ко! Я Клуша",
+		Text = "Добро пожаловать в Hen Haven! Это <b>ваша ферма</b>. Здесь выращивают урожай, ухаживают за животными, строят мастерские и выполняют заказы соседей.\n\nЯ покажу, что и куда нажимать. Это займёт минутку!",
 		Manual = true,
 		NextText = "Поехали! ›",
 	},
@@ -246,7 +248,7 @@ local STEPS: { Step } = {
 	{
 		Icon = "❓",
 		Title = "Всё готово!",
-		Text = "Если что-то забудете — нажмите <b>«Помощь»</b>, и обучение откроется снова. Удачи на ферме!",
+		Text = "Если что-то забудете — нажмите <b>«Помощь»</b>, и я прибегу снова. Удачи на ферме, ко-ко!",
 		Manual = true,
 		NextText = "Начать игру ✔",
 		Gui = function()
@@ -413,10 +415,18 @@ local function placeCard(targetCenterY: number?, screenH: number)
 	end
 end
 
+local function placePortrait()
+	local s = overlayScale.Scale
+	local pos = cardFrame.AbsolutePosition / s
+	local size = cardFrame.AbsoluteSize / s
+	portrait.Position = UDim2.fromOffset(pos.X - 26, pos.Y + size.Y + 10)
+end
+
 local function updateSpotlight()
 	if not active then
 		return
 	end
+	placePortrait()
 	local step = STEPS[stepIndex]
 	if not step then
 		return
@@ -498,6 +508,26 @@ local function showStep(index: number)
 	stepLabel.Text = string.format("ОБУЧЕНИЕ · ШАГ %d ИЗ %d", index, #STEPS)
 	titleLabel.Text = step.Title
 	bodyLabel.Text = step.Text
+	typeToken += 1
+	local myType = typeToken
+	bodyLabel.MaxVisibleGraphemes = 0
+	task.spawn(function()
+		local shown = 0
+		while myType == typeToken do
+			shown += 2
+			bodyLabel.MaxVisibleGraphemes = shown
+			if shown >= (utf8.len(bodyLabel.ContentText) or 0) then
+				bodyLabel.MaxVisibleGraphemes = -1
+				return
+			end
+			task.wait(0.016)
+		end
+	end)
+	local bob = portrait:FindFirstChildOfClass("UIScale")
+	if bob then
+		bob.Scale = 0.9
+		TweenService:Create(bob, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end
 	;(iconBadge:FindFirstChild("Glyph") :: TextLabel).Text = step.Icon
 	TweenService:Create(progressFill, TweenInfo.new(0.3), { Size = UDim2.fromScale(index / #STEPS, 1) }):Play()
 	nextButton.Visible = step.Manual == true
@@ -639,7 +669,7 @@ local function build()
 		Name = "Card",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(500, 0),
+		Size = UDim2.fromOffset(620, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = C.Bg,
 		BackgroundTransparency = 0.02,
@@ -653,7 +683,7 @@ local function build()
 	Theme.New("UIPadding", {
 		PaddingTop = UDim.new(0, 14),
 		PaddingBottom = UDim.new(0, 14),
-		PaddingLeft = UDim.new(0, 16),
+		PaddingLeft = UDim.new(0, 140),
 		PaddingRight = UDim.new(0, 16),
 		Parent = cardFrame,
 	})
@@ -747,6 +777,59 @@ local function build()
 			showStep(stepIndex + 1)
 		end,
 	})
+	-- Клуша: курочка-помощница, стоит у левого края карточки
+	portrait = Theme.New("Frame", {
+		Name = "Tutor",
+		AnchorPoint = Vector2.new(0, 1),
+		Size = UDim2.fromOffset(170, 200),
+		BackgroundTransparency = 1,
+		ZIndex = 115,
+		Parent = layer,
+	})
+	Theme.New("UIScale", { Parent = portrait })
+	local halo = Theme.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -26),
+		Size = UDim2.fromOffset(150, 150),
+		BackgroundColor3 = Color3.fromRGB(255, 226, 120),
+		ZIndex = 115,
+		Parent = portrait,
+	})
+	Theme.Corner(halo, 75)
+	Theme.Stroke(halo, Color3.fromRGB(255, 255, 255), 5, 0)
+	Theme.Gradient(halo, Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 190, 80))
+	local view = Theme.New("ViewportFrame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -18),
+		Size = UDim2.fromOffset(190, 200),
+		BackgroundTransparency = 1,
+		ZIndex = 116,
+		Parent = portrait,
+	})
+	local ok, Scene = pcall(function()
+		return require(game:GetService("ReplicatedFirst"):WaitForChild("First"):WaitForChild("Scene")) :: any
+	end)
+	if ok and Scene then
+		Scene.MountTutor(view)
+	else
+		Theme.Label({ Text = "🐔", Size = UDim2.fromScale(1, 0.8), Parent = view, ZIndex = 116 })
+	end
+	local nameTag = Theme.Label({
+		Text = "Клуша",
+		Font = Theme.FontBlack,
+		TextColor3 = Color3.new(1, 1, 1),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, 0),
+		Size = UDim2.fromOffset(120, 34),
+		MaxTextSize = 20,
+		ZIndex = 117,
+		Parent = portrait,
+	})
+	nameTag.BackgroundTransparency = 0
+	nameTag.BackgroundColor3 = Color3.fromRGB(226, 72, 60)
+	Theme.Corner(nameTag, 17)
+	Theme.Stroke(nameTag, Color3.fromRGB(255, 255, 255), 3, 0)
+
 	nextButton = Theme.Button({
 		Text = "Дальше ›",
 		Color = C.Green,
@@ -778,7 +861,13 @@ function Tutorial.Init(app: any, hud: any, windows: any, overlayGui: ScreenGui, 
 		end
 		checked = true
 		if state.TutorialDone ~= true then
-			task.delay(2.5, function()
+			task.spawn(function()
+				-- сначала игрок закрывает приветствие кнопкой «Играть!»
+				local deadline = os.clock() + 120
+				while not player:GetAttribute("CP_Played") and os.clock() < deadline do
+					task.wait(0.25)
+				end
+				task.wait(1.2)
 				if not active then
 					Tutorial.Start(false)
 				end

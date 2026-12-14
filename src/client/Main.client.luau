@@ -139,6 +139,9 @@ Atmosphere.Init()
 -- ---------------------------------------------------------------------
 Remotes.Event("State").OnClientEvent:Connect(function(state: any)
 	App.State = state
+	if not player:GetAttribute("CP_StateReady") then
+		player:SetAttribute("CP_StateReady", true) -- загрузочный экран ждёт этого
+	end
 	for _, fn in stateListeners do
 		task.spawn(fn, state)
 	end

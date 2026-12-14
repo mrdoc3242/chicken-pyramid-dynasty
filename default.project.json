@@ -49,6 +49,11 @@
       "$properties": {
         "ChatVersion": "TextChatService"
       }
+    },
+    "ReplicatedFirst": {
+      "First": {
+        "$path": "src/first"
+      }
     }
   }
 }
