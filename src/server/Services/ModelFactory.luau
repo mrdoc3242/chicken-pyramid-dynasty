@@ -31,6 +31,41 @@ local function part(props: { [string]: any }): BasePart
 end
 ModelFactory.Part = part
 
+-- Высота таблички над центром главной детали: чуть выше самой верхней детали модели.
+local function tagHeight(model: Model, anchor: BasePart): number
+	local top = anchor.Position.Y + anchor.Size.Y / 2
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			top = math.max(top, d.Position.Y + d.Size.Y / 2)
+		end
+	end
+	return top - anchor.Position.Y + 0.8
+end
+
+-- Имя животного. Таблица статуса (AnimalService) ставится в ту же точку, но сдвинута вверх
+-- на экране (SizeOffset), а имя — вниз, поэтому они не наезжают друг на друга на любом расстоянии.
+local function nameTag(model: Model, anchor: BasePart, text: string)
+	local y = tagHeight(model, anchor)
+	model:SetAttribute("TagY", y)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "NameTag"
+	gui.Size = UDim2.fromOffset(180, 30)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, y, 0)
+	gui.SizeOffset = Vector2.new(0, -0.6)
+	gui.MaxDistance = 80
+	gui.LightInfluence = 0
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0.4
+	label.Text = text
+	label.Parent = gui
+	gui.Parent = anchor
+end
+
 export type ChickenStage = "Chick" | "Hen" | "Royal"
 
 -- Строит курицу. root — CFrame точки между лапами (на земле), смотрит по LookVector.
@@ -79,23 +114,9 @@ function ModelFactory.BuildChicken(root: CFrame, stage: ChickenStage, options: {
 	end
 
 	if opts.Name then
-		local gui = Instance.new("BillboardGui")
-		gui.Name = "NameTag"
-		gui.Size = UDim2.fromOffset(220, 46)
-		gui.StudsOffsetWorldSpace = Vector3.new(0, 3.2 * s + 1, 0)
-		gui.AlwaysOnTop = false
-		gui.MaxDistance = 80
-		gui.LightInfluence = 0
-		local label = Instance.new("TextLabel")
-		label.BackgroundTransparency = 1
-		label.Size = UDim2.fromScale(1, 1)
-		label.Font = Enum.Font.GothamBold
-		label.TextScaled = true
-		label.TextColor3 = Color3.new(1, 1, 1)
-		label.TextStrokeTransparency = 0.4
-		label.Text = opts.Name
-		label.Parent = gui
-		gui.Parent = body
+		nameTag(model, body, opts.Name)
+	else
+		model:SetAttribute("TagY", tagHeight(model, body))
 	end
 
 	model:SetAttribute("HomeCFrame", model:GetPivot())
@@ -141,37 +162,20 @@ function ModelFactory.BuildEgg(cf: CFrame, color: Color3?, scale: number?): Mode
 	return model
 end
 
-local function nameTag(model: Model, anchor: BasePart, text: string, height: number)
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "NameTag"
-	gui.Size = UDim2.fromOffset(220, 46)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
-	gui.MaxDistance = 80
-	gui.LightInfluence = 0
-	local label = Instance.new("TextLabel")
-	label.BackgroundTransparency = 1
-	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.GothamBold
-	label.TextScaled = true
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.TextStrokeTransparency = 0.4
-	label.Text = text
-	label.Parent = gui
-	gui.Parent = anchor
-end
-
 local function finish(model: Model)
 	model:SetAttribute("HomeCFrame", model:GetPivot())
 	model:SetAttribute("Animating", true)
 	CollectionService:AddTag(model, "CP_Chicken")
 end
 
-local function brickAnimal(modelName: string, root: CFrame, bricks: { any }, colors: { [string]: Color3 }, unit: number, name: string?, tagHeight: number): (Model, BasePart)
+local function brickAnimal(modelName: string, root: CFrame, bricks: { any }, colors: { [string]: Color3 }, unit: number, name: string?): (Model, BasePart)
 	local model = Instance.new("Model")
 	model.Name = modelName
 	local body = BrickModels.Build(model, bricks, { Root = root, Unit = unit, Colors = colors })
 	if name then
-		nameTag(model, body, name, tagHeight)
+		nameTag(model, body, name)
+	else
+		model:SetAttribute("TagY", tagHeight(model, body))
 	end
 	finish(model)
 	return model, body
@@ -180,14 +184,14 @@ end
 -- Корова из кубиков: белая в чёрных пятнах, рожки, колокольчик.
 function ModelFactory.BuildCow(root: CFrame, name: string?): Model
 	local bricks, colors, unit = BrickModels.Cow()
-	local model = brickAnimal("Cow", root, bricks, colors, unit, name, 4)
+	local model = brickAnimal("Cow", root, bricks, colors, unit, name)
 	return model
 end
 
 -- Овечка из кубиков: шерсть «облачками», тёмная мордочка. rainbow = радужная.
 function ModelFactory.BuildSheep(root: CFrame, name: string?, rainbow: boolean?): Model
 	local bricks, colors, unit = BrickModels.Sheep(rainbow == true)
-	local model, body = brickAnimal("Sheep", root, bricks, colors, unit, name, 3.2)
+	local model, body = brickAnimal("Sheep", root, bricks, colors, unit, name)
 	if rainbow then
 		CollectionService:AddTag(body, "CP_Rainbow")
 	end
@@ -197,7 +201,7 @@ end
 -- Поросёнок из кубиков: пятачок, ушки, хвостик-завиток, немного земли на носу (ищет трюфели).
 function ModelFactory.BuildPig(root: CFrame, name: string?): Model
 	local bricks, colors, unit = BrickModels.Pig()
-	local model = brickAnimal("Pig", root, bricks, colors, unit, name, 3)
+	local model = brickAnimal("Pig", root, bricks, colors, unit, name)
 	return model
 end
 

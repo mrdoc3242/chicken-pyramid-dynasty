@@ -16,6 +16,7 @@ local Tutorial = require(Client.UI.Tutorial)
 local Effects = require(Client.Effects)
 local Music = require(Client.Music)
 local Atmosphere = require(Client.Atmosphere)
+local Creatures = require(Client.Creatures)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 
 local player = Players.LocalPlayer
@@ -137,6 +138,7 @@ Effects.Init(App, Hud, gui)
 Sounds.InitClient()
 Music.Init()
 Atmosphere.Init()
+Creatures.Init()
 
 -- ---------------------------------------------------------------------
 -- Сетевые события

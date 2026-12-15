@@ -20,7 +20,6 @@ local function newPart(model: Model, name: string, size: Vector3, cf: CFrame, co
 	p.CFrame = cf
 	p.Color = color
 	p.Material = Enum.Material.SmoothPlastic
-	p.Reflectance = 0.04
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Anchored = anchored
@@ -46,6 +45,7 @@ function BrickModels.Build(model: Model, bricks: { Brick }, opts: { Root: CFrame
 	local anchored = opts.Anchored ~= false
 	local primary: BasePart? = nil
 	local parts: { BasePart } = {}
+	local studOwner: { [BasePart]: BasePart } = {}
 	for _, b in bricks do
 		local name: string, c: any, x: number, y: number, z: number, w: number, h: number, d: number = b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8]
 		local flags: string = b[9] or ""
@@ -79,22 +79,85 @@ function BrickModels.Build(model: Model, bricks: { Brick }, opts: { Root: CFrame
 						s.Material = Enum.Material.Foil
 					end
 					table.insert(parts, s)
+					studOwner[s] = p
 				end
 			end
 		end
 	end
-	local root = primary or parts[1]
+	local body = primary or parts[1]
+	local root = body
 	if not anchored then
-		root.Massless = false
-		for _, p in parts do
-			if p ~= root then
-				weld(root, p)
-			end
-		end
+		root = BrickModels.Rig(model, body, parts, studOwner)
 	end
 	model.PrimaryPart = root
 	-- точка опоры модели — на земле под животным (PivotTo ставит лапы на землю)
 	root.PivotOffset = root.CFrame:ToObjectSpace(opts.Root)
+	return root
+end
+
+local function motor(body: BasePart, p: BasePart, hinge: CFrame, kind: string)
+	local m = Instance.new("Motor6D")
+	m.Name = "J_" .. kind
+	m.Part0 = body
+	m.Part1 = p
+	m.C0 = body.CFrame:ToObjectSpace(hinge)
+	m.C1 = p.CFrame:ToObjectSpace(hinge)
+	local rel = body.CFrame:PointToObjectSpace(p.Position)
+	m:SetAttribute("Kind", kind)
+	m:SetAttribute("Side", if rel.X >= 0 then 1 else -1)
+	m:SetAttribute("Front", if math.abs(rel.Z) < 0.05 then 0 elseif rel.Z < 0 then 1 else -1)
+	m.Parent = p
+end
+
+-- Скелет для питомца: невидимый корень (его тянет физика) → тело на шарнире,
+-- лапы, крылья и хвост на шарнирах, остальное приварено. Клиент двигает шарниры (Creatures.luau).
+function BrickModels.Rig(model: Model, body: BasePart, parts: { BasePart }, studOwner: { [BasePart]: BasePart }): BasePart
+	local root = newPart(model, "Root", Vector3.new(0.6, 0.6, 0.6), body.CFrame, Color3.new(1, 1, 1), false)
+	root.Transparency = 1
+	root.Massless = false
+	local bj = Instance.new("Motor6D")
+	bj.Name = "BodyJoint"
+	bj.Part0 = root
+	bj.Part1 = body
+	bj.Parent = root
+	local legs: { BasePart } = {}
+	local tailHinge: CFrame? = nil
+	for _, p in parts do
+		if p.Name == "Leg" then
+			table.insert(legs, p)
+		elseif p.Name == "Tail" and not tailHinge then
+			-- шарнир хвоста — у основания первого кирпичика хвоста (ближе к телу)
+			local rel = body.CFrame:ToObjectSpace(p.CFrame)
+			local zSide = if rel.Position.Z >= 0 then -1 else 1
+			tailHinge = p.CFrame * CFrame.new(0, 0, zSide * p.Size.Z / 2)
+		end
+	end
+	for _, p in parts do
+		if p == body then
+			continue
+		end
+		local owner = studOwner[p]
+		if owner then
+			weld(owner, p)
+		elseif p.Name == "Leg" or p.Name == "Wing" then
+			motor(body, p, p.CFrame * CFrame.new(0, p.Size.Y / 2, 0), p.Name)
+		elseif p.Name == "Paw" then
+			local best: BasePart? = nil
+			local bestD = math.huge
+			for _, l in legs do
+				local dv = (l.Position - p.Position) * Vector3.new(1, 0, 1)
+				if dv.Magnitude < bestD then
+					bestD = dv.Magnitude
+					best = l
+				end
+			end
+			weld(best or body, p)
+		elseif (p.Name == "Tail" or p.Name == "TailTip") and tailHinge then
+			motor(body, p, CFrame.new((tailHinge :: CFrame).Position) * (body.CFrame - body.Position), "Tail")
+		else
+			weld(body, p)
+		end
+	end
 	return root
 end
 
@@ -164,8 +227,8 @@ end
 
 function BrickModels.Cow(): ({ Brick }, { [string]: Color3 }, number)
 	local colors = {
-		main = Color3.fromRGB(250, 248, 242),
-		spot = Color3.fromRGB(40, 36, 38),
+		main = Color3.fromRGB(236, 230, 218),
+		spot = Color3.fromRGB(52, 46, 48),
 		pink = PINK,
 		horn = Color3.fromRGB(245, 230, 190),
 		hoof = Color3.fromRGB(70, 60, 60),
@@ -181,14 +244,19 @@ function BrickModels.Cow(): ({ Brick }, { [string]: Color3 }, number)
 	end
 	local rest: { Brick } = {
 		{ "Body", "main", 0, 5.9, 0.4, 5, 3.8, 8.6, "ps" },
-		{ "Spot", "spot", 0, 6.4, 2.2, 5.15, 2.4, 2.2 },
-		{ "Spot", "spot", 0, 5.3, -1.8, 5.15, 1.6, 1.6 },
-		{ "Spot", "spot", 1.2, 7.85, -0.4, 1.8, 0.15, 2.2 },
+		-- пятна — тонкие пластинки на боках и спине
+		{ "Spot", "spot", 2.55, 6.6, 2, 0.12, 2, 2.8 },
+		{ "Spot", "spot", 2.55, 5.1, -1.6, 0.12, 1.4, 1.8 },
+		{ "Spot", "spot", -2.55, 6.2, -0.6, 0.12, 2.2, 2.4 },
+		{ "Spot", "spot", -2.55, 5, 3, 0.12, 1.2, 1.4 },
+		{ "Spot", "spot", 1, 7.86, 1.2, 2, 0.12, 2.4 },
+		{ "Spot", "spot", -1.2, 7.86, -2.4, 1.4, 0.12, 1.4 },
 		{ "Udder", "pink", 0, 3.5, 2.4, 2, 1, 2 },
 		{ "Tail", "main", 0, 5.6, 4.9, 0.5, 3, 0.5 },
 		{ "TailTip", "spot", 0, 3.9, 4.9, 0.9, 0.9, 0.9 },
 		-- голова
 		{ "Head", "main", 0, 8.3, -4.6, 3.4, 3.2, 3, "s" },
+		{ "Spot", "spot", 1.76, 8.8, -4.6, 0.12, 1.4, 1.6 },
 		{ "Snout", "pink", 0, 7.3, -6.5, 3.6, 1.6, 1.2 },
 		{ "Nostril", "spot", -0.8, 7.5, -7.15, 0.5, 0.5, 0.15 },
 		{ "Nostril", "spot", 0.8, 7.5, -7.15, 0.5, 0.5, 0.15 },
@@ -250,7 +318,7 @@ local RAINBOW = { Color3.fromRGB(255, 90, 90), Color3.fromRGB(255, 190, 60), Col
 
 function BrickModels.Sheep(rainbow: boolean): ({ Brick }, { [string]: Color3 }, number)
 	local colors = {
-		wool = Color3.fromRGB(250, 250, 246),
+		wool = Color3.fromRGB(240, 238, 232),
 		face = Color3.fromRGB(70, 60, 62),
 		r1 = RAINBOW[1],
 		r2 = RAINBOW[2],

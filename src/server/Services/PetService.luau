@@ -177,8 +177,9 @@ local function buildPet(pet: any): (Model, BasePart, number)
 	end
 	-- Табличка
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(140, 22)
-	bb.StudsOffset = Vector3.new(0, 1.9, 0)
+	-- размер в стадах: вдали табличка уменьшается и не наезжает на соседних питомцев
+	bb.Size = UDim2.new(4.5, 0, 0.8, 0)
+	bb.StudsOffset = Vector3.new(0, head.Size.Y / 2 + 0.9, 0)
 	bb.MaxDistance = 45
 	bb.AlwaysOnTop = false
 	bb.Parent = head
@@ -191,7 +192,8 @@ local function buildPet(pet: any): (Model, BasePart, number)
 	l.TextStrokeTransparency = 0.3
 	l.Text = string.format("%s %s", t.Name, r.Name)
 	l.Parent = bb
-	return model, root, center * unit
+	model:SetAttribute("Flying", pet.Type == "Owl")
+	return model, root, center * unit + (if pet.Type == "Owl" then 2.6 else 0)
 end
 
 local OFFSETS = { Vector3.new(-3.2, 0, 2.6), Vector3.new(3.2, 0, 2.6), Vector3.new(0, 0, 4.6), Vector3.new(-5.5, 0, 4.5) }

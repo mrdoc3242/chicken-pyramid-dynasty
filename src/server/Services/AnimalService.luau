@@ -21,6 +21,17 @@ local SPOTS = {
 	Vector3.new(6, 0, 3.5),
 }
 
+-- Сколько животное может отойти от своего места (полуразмеры). Места стоят через 6 стадов,
+-- поэтому соседи не сталкиваются.
+local WANDER: { [string]: Vector3 } = {
+	Chicken = Vector3.new(2, 0, 2.4),
+	GoldenHen = Vector3.new(2, 0, 2.4),
+	Pig = Vector3.new(1.3, 0, 2),
+	Sheep = Vector3.new(1.1, 0, 2),
+	RainbowSheep = Vector3.new(1.1, 0, 2),
+	Cow = Vector3.new(0.6, 0, 1.8),
+}
+
 local function animalDef(a: any): any
 	return (Config.Animals :: any)[a.Type]
 end
@@ -187,7 +198,10 @@ local function addStatus(model: Model)
 	if not root then
 		return
 	end
-	local gui = make("BillboardGui", { Name = "Status", Size = UDim2.fromOffset(170, 44), StudsOffsetWorldSpace = Vector3.new(0, root.Size.Y + 2.6, 0), LightInfluence = 0, MaxDistance = 55 }, root)
+	local tagY = model:GetAttribute("TagY")
+	local y = if type(tagY) == "number" then tagY else root.Size.Y + 2.6
+	-- над именем: та же точка, но сдвиг вверх на экране (имя сдвинуто вниз)
+	local gui = make("BillboardGui", { Name = "Status", Size = UDim2.fromOffset(170, 44), StudsOffsetWorldSpace = Vector3.new(0, y, 0), SizeOffset = Vector2.new(0, 0.6), LightInfluence = 0, MaxDistance = 55 }, root)
 	local frame = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(26, 22, 36), BackgroundTransparency = 0.25 }, gui)
 	make("UICorner", { CornerRadius = UDim.new(0, 10) }, frame)
 	make("TextLabel", { Name = "Text", BackgroundTransparency = 1, Size = UDim2.new(1, -10, 1, -4), Position = UDim2.fromOffset(5, 2), Font = Enum.Font.GothamBold, TextScaled = true, TextColor3 = Color3.new(1, 1, 1), Text = "" }, frame)
@@ -336,6 +350,9 @@ function AnimalService.RenderPen(session: any, penId: string)
 			if spot then
 				local root = lotCF * CFrame.new(spot + Vector3.new(0, 0.6, 0)) * CFrame.Angles(0, -math.pi / 2, 0)
 				local model = S.Models.BuildAnimal(a.Type, root, a.Name)
+				-- область, по которой животное гуляет (в осях модели: X — поперёк загона, Z — вдоль)
+				local box = WANDER[a.Type] or WANDER.Chicken
+				model:SetAttribute("WanderBox", box)
 				addStatus(model)
 				local label = statusLabel(model)
 				if label then

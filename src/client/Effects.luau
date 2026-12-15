@@ -317,27 +317,11 @@ end
 
 local function animateWorld()
 	local startTime = os.clock()
-	local phases: { [Instance]: number } = {}
 	RunService.RenderStepped:Connect(function()
 		local t = os.clock() - startTime
 		local camera = Workspace.CurrentCamera
 		local camPos = camera and camera.CFrame.Position or Vector3.zero
-		for _, model in CollectionService:GetTagged("CP_Chicken") do
-			if model:IsA("Model") and model:GetAttribute("Animating") then
-				local home = model:GetAttribute("HomeCFrame")
-				if typeof(home) == "CFrame" and (home.Position - camPos).Magnitude < 160 then
-					local phase = phases[model]
-					if not phase then
-						phase = math.random() * math.pi * 2
-						phases[model] = phase
-					end
-					local p = phase :: number
-					local bob = math.abs(math.sin(t * 2.2 + p)) * 0.18
-					local peck = math.max(0, math.sin(t * 0.9 + p * 3)) ^ 8 * 0.25
-					model:PivotTo(home * CFrame.new(0, bob, 0) * CFrame.Angles(peck, math.sin(t * 0.6 + p) * 0.15, 0))
-				end
-			end
-		end
+		-- животные фермы и питомцы оживляются в Creatures.luau
 		for _, inst in CollectionService:GetTagged("CP_Spin") do
 			if inst:IsA("Model") then
 				local home = inst:GetAttribute("SpinHome")
@@ -353,9 +337,6 @@ local function animateWorld()
 				partInst.Color = Color3.fromHSV(hue, 0.75, 1)
 			end
 		end
-	end)
-	CollectionService:GetInstanceRemovedSignal("CP_Chicken"):Connect(function(inst)
-		phases[inst] = nil
 	end)
 end
 
