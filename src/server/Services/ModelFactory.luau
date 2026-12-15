@@ -2,7 +2,7 @@
 -- Процедурные модели: курица (обычная, цыплёнок, золотая), корова, овечка, яйцо, золотая статуя.
 
 local CollectionService = game:GetService("CollectionService")
-local BrickModels = require(script.Parent.BrickModels)
+local BrickModels = require(game:GetService("ReplicatedFirst"):WaitForChild("First"):WaitForChild("BrickModels"))
 
 
 local ModelFactory = {}

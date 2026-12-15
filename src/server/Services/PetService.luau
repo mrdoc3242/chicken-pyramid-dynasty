@@ -9,7 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameData = require(ReplicatedStorage.Shared.GameData)
-local BrickModels = require(script.Parent.BrickModels)
+local BrickModels = require(game:GetService("ReplicatedFirst"):WaitForChild("First"):WaitForChild("BrickModels"))
 
 local PetService = {}
 local S: any = nil
