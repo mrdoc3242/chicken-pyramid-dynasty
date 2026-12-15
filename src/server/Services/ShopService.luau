@@ -106,6 +106,9 @@ local productHandlers: { [string]: (session: any) -> () } = {
 			S.Players.Notify(session.Player, msg, if ok then "gold" else "warn")
 		end
 	end,
+	Pet_Egg = function(session)
+		S.Pets.HatchProduct(session)
+	end,
 	Decor_Gazebo = decorProduct("Gazebo"),
 	Decor_Fountain = decorProduct("Fountain"),
 	Decor_Balloon = decorProduct("Balloon"),
@@ -115,6 +118,9 @@ local productHandlers: { [string]: (session: any) -> () } = {
 function ShopService.CanBuy(session: any, key: string): (boolean, string?)
 	if key == "Rainbow_Sheep" and not session.Data.Pens.SheepPen then
 		return false, "Сначала откройте «Овечий холм» — там живут овечки"
+	end
+	if key == "Pet_Egg" and not S.Pets.HasRoom(session) then
+		return false, "Нет места для питомцев: отпустите кого-нибудь в окне «Питомцы»"
 	end
 	if key == "Farm_Expansion" and not S.Expansion.Next(session) then
 		return false, "Вся земля уже открыта!"

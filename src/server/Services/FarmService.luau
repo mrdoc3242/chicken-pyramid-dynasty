@@ -152,15 +152,18 @@ function FarmService.BoostActive(session: any): boolean
 end
 
 -- Длительность работы с учётом Studio и ускорителя.
-function FarmService.Duration(session: any, base: number): number
+function FarmService.Duration(session: any, base: number, kind: string?): number
 	local d = GameData.Scaled(base)
+	if kind then
+		d *= S.Pets.TimeFactor(session, kind)
+	end
 	if session.FastTimers then
 		d = math.max(2, math.floor(d * Config.Testers.FastFactor))
 	end
 	if FarmService.BoostActive(session) then
 		d = math.max(2, math.floor(d / Config.Boost.Multiplier))
 	end
-	return d
+	return math.max(2, math.floor(d))
 end
 
 -- ---------------------------------------------------------------------
@@ -439,7 +442,7 @@ function FarmService.Plant(session: any, index: number, cropId: string, fertiliz
 	local field = f :: any
 	field.Crop = cropId
 	field.PlantedAt = os.time()
-	field.Duration = FarmService.Duration(session, crop.GrowTime)
+	field.Duration = FarmService.Duration(session, crop.GrowTime, "Crops")
 	field.Fertilized = fertilize == true
 	S.Rewards.Track(session, "Plant", 1)
 	FarmService.RenderField(session, index)

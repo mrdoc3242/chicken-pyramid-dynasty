@@ -325,4 +325,59 @@ function GameData.FormatItems(items: { [string]: number }): string
 	return table.concat(parts, " ")
 end
 
+-- ---------------------------------------------------------------------
+-- Питомцы
+-- ---------------------------------------------------------------------
+function GameData.PetType(id: string): any
+	for _, t in Config.Pets.Types do
+		if t.Id == id then
+			return t
+		end
+	end
+	return nil
+end
+
+function GameData.PetRarity(id: string): (any, number)
+	for i, r in Config.Pets.Rarities do
+		if r.Id == id then
+			return r, i
+		end
+	end
+	return Config.Pets.Rarities[1], 1
+end
+
+-- «🐱 Котик · Редкий»
+function GameData.PetLabel(pet: any): string
+	local t = GameData.PetType(pet.Type)
+	local r = GameData.PetRarity(pet.Rarity)
+	return string.format("%s %s · %s", t and t.Icon or "🐾", t and t.Name or pet.Type, r.Name)
+end
+
+-- Описание шансов яйца: «обычный 70% · редкий 24% · …»
+function GameData.EggOdds(egg: any): string
+	local parts = {}
+	for _, r in Config.Pets.Rarities do
+		table.insert(parts, string.format("%s %s%%", r.Name, tostring(egg.Odds[r.Id] or 0)))
+	end
+	return table.concat(parts, " · ")
+end
+
+-- Суммарные бусты от взятых с собой питомцев: { Crops = 0.15, ... }
+function GameData.PetBoosts(pets: { any }, equipped: { string }): { [string]: number }
+	local out: { [string]: number } = {}
+	for _, id in equipped do
+		for _, p in pets do
+			if p.Id == id then
+				local t = GameData.PetType(p.Type)
+				local r = GameData.PetRarity(p.Rarity)
+				if t then
+					out[t.Boost] = math.min(Config.Pets.MaxBoost, (out[t.Boost] or 0) + r.Boost)
+				end
+				break
+			end
+		end
+	end
+	return out
+end
+
 return GameData

@@ -154,6 +154,8 @@ function PlayerService.BuildSnapshot(session: any): any
 		Rewards = S.Rewards.Snapshot(session),
 		Expansion = S.Expansion.Snapshot(session),
 		Event = S.Events.Snapshot(session),
+		Pets = S.Pets.Snapshot(session),
+		Trade = S.Trade.Snapshot(session),
 		HelpsLeft = S.Social.HelpsLeft(session),
 		Visitors = data.Visitors,
 		MiniGame = S.MiniGame.Snapshot(session),
@@ -265,6 +267,7 @@ local function onPlayerAdded(player: Player)
 	S.Orders.Setup(session)
 	S.Stall.Setup(session)
 	S.Leaderboard.UpdateStats(session)
+	S.Pets.RenderFollowers(session)
 
 	if player.Character then
 		teleportToPlot(session)
@@ -283,6 +286,7 @@ local function cleanupFarm(session: any)
 	S.Orders.Cleanup(session)
 	S.Stall.Cleanup(session)
 	S.Expansion.Cleanup(session)
+	S.Pets.Cleanup(session.Player)
 end
 
 -- Сброс фермы (панель отладки в Studio).

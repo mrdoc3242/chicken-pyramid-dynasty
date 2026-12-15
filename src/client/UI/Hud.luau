@@ -253,12 +253,15 @@ local function buildMenu()
 	menuButton("Events", "📅", "События", Color3.fromRGB(110, 170, 255), 8, "<b>События</b>\nЦели недели и сезонная ярмарка.", function()
 		App.Open("Events")
 	end)
-	menuButton("Invite", "💌", "Друзья", Color3.fromRGB(255, 120, 170), 9, "<b>Пригласить друга</b>\nПозовите друзей на ферму.", invite)
-	menuButton("Home", "🏠", "Домой", Color3.fromRGB(110, 190, 110), 10, "<b>Домой</b>\nТелепорт на ваш участок.", function()
+	menuButton("Pets", "🐾", "Питомцы", Color3.fromRGB(240, 170, 90), 9, "<b>Питомцы-помощники</b>\nЯйца питомцев, коллекция и бусты для фермы. Обмен — в окне «Соседи».", function()
+		App.Open("Pets")
+	end)
+	menuButton("Invite", "💌", "Друзья", Color3.fromRGB(255, 120, 170), 10, "<b>Пригласить друга</b>\nПозовите друзей на ферму.", invite)
+	menuButton("Home", "🏠", "Домой", Color3.fromRGB(110, 190, 110), 11, "<b>Домой</b>\nТелепорт на ваш участок.", function()
 		App.Action("TeleportHome")
 	end)
 	local musicButton: TextButton
-	musicButton = menuButton("Music", "🔊", "Музыка", Color3.fromRGB(90, 160, 200), 11, "<b>Музыка</b>\nВключить или выключить фоновую музыку.", function()
+	musicButton = menuButton("Music", "🔊", "Музыка", Color3.fromRGB(90, 160, 200), 12, "<b>Музыка</b>\nВключить или выключить фоновую музыку.", function()
 		if App.Music then
 			local on = App.Music.Toggle()
 			local glyph = musicButton:FindFirstChild("Glyph", true) :: TextLabel?
@@ -267,7 +270,7 @@ local function buildMenu()
 			end
 		end
 	end)
-	menuButton("Help", "❓", "Помощь", Color3.fromRGB(120, 120, 150), 12, "<b>Помощь</b>\nЗапустить обучение заново.", function()
+	menuButton("Help", "❓", "Помощь", Color3.fromRGB(120, 120, 150), 13, "<b>Помощь</b>\nЗапустить обучение заново.", function()
 		if App.StartTutorial then
 			App.StartTutorial(true)
 		end

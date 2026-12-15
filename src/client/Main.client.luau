@@ -57,6 +57,10 @@ function App.Open(name: string, arg: any?)
 	Windows.Open(name, arg)
 end
 
+function App.Close(name: string)
+	Windows.Close(name)
+end
+
 -- ---------------------------------------------------------------------
 -- ScreenGui + адаптивный масштаб
 -- ---------------------------------------------------------------------

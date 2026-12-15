@@ -1253,18 +1253,21 @@ local function renderSocial()
 			end
 			for _, n in data.Neighbors do
 				local c = card(scroll, 74, nextOrder(), if n.Friend then C.Teal else nil)
-				Theme.Label({ Text = string.format("%s<b>%s</b>", if n.Friend then "👫 " else "", n.Name), Size = UDim2.new(1, -440, 0, 24), Position = UDim2.fromOffset(14, 8), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = c })
-				Theme.Label({ Text = string.format("⭐ ур. %d · ❤ %d · 📋 %d%s", n.Level, n.Likes, n.Orders or 0, if n.Listings > 0 then string.format(" · 🏪 %d", n.Listings) else ""), TextColor3 = C.Muted, Size = UDim2.new(1, -440, 0, 22), Position = UDim2.fromOffset(14, 38), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
-				Theme.Button({ Text = "🚶 В гости", Color = C.Teal, Size = UDim2.fromOffset(130, 40), Position = UDim2.new(1, -414, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
+				Theme.Label({ Text = string.format("%s<b>%s</b>", if n.Friend then "👫 " else "", n.Name), Size = UDim2.new(1, -520, 0, 24), Position = UDim2.fromOffset(14, 8), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = c })
+				Theme.Label({ Text = string.format("⭐ ур. %d · ❤ %d · 📋 %d%s", n.Level, n.Likes, n.Orders or 0, if n.Listings > 0 then string.format(" · 🏪 %d", n.Listings) else ""), TextColor3 = C.Muted, Size = UDim2.new(1, -520, 0, 22), Position = UDim2.fromOffset(14, 38), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 14, ZIndex = 22, Parent = c })
+				Theme.Button({ Text = "🔄 Обмен", Color = C.Purple, Size = UDim2.fromOffset(120, 40), Position = UDim2.new(1, -500, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, Tooltip = "Предложить обмен питомцами или монетами", OnClick = function()
+					act("TradeRequest", n.UserId)
+				end })
+				Theme.Button({ Text = "🚶 В гости", Color = C.Teal, Size = UDim2.fromOffset(120, 40), Position = UDim2.new(1, -372, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
 					if act("Visit", n.UserId) then
 						w.Close()
 					end
 				end })
-				local help = Theme.Button({ Text = "🤝 Помочь", Color = C.Green, Size = UDim2.fromOffset(130, 40), Position = UDim2.new(1, -278, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, Tooltip = "Выполнить заказ соседа своими товарами: награда заказа — вам, опыт — соседу", OnClick = function()
+				local help = Theme.Button({ Text = "🤝 Помочь", Color = C.Green, Size = UDim2.fromOffset(120, 40), Position = UDim2.new(1, -244, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, Tooltip = "Выполнить заказ соседа своими товарами: награда заказа — вам, опыт — соседу", OnClick = function()
 					App.Open("Help", n.UserId)
 				end })
 				Theme.SetEnabled(help, (n.Orders or 0) > 0 and (data.HelpsLeft or 0) > 0)
-				local like = Theme.Button({ Text = if n.Liked then "❤ Есть" else "❤ Лайк", Color = C.Red, Size = UDim2.fromOffset(130, 40), Position = UDim2.new(1, -142, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
+				local like = Theme.Button({ Text = if n.Liked then "❤ Есть" else "❤ Лайк", Color = C.Red, Size = UDim2.fromOffset(120, 40), Position = UDim2.new(1, -116, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
 					if act("Like", n.UserId) then
 						renderSocial()
 					end
@@ -1666,6 +1669,7 @@ local function buildDebugPanel(gui: ScreenGui)
 		{ "Голод почти 12 ч", "DebugStarve" },
 		{ "Новый день (награды)", "DebugNewDay" },
 		{ "Расширение фермы (тест)", "DebugProduct", "Farm_Expansion" },
+		{ "Звёздное яйцо питомца (тест)", "DebugProduct", "Pet_Egg" },
 		{ "Снежинки +50 и клюква", "DebugEventPoints" },
 		{ "Цели недели выполнены", "DebugWeekly" },
 		{ "Сбросить прогресс", "DebugReset" },
@@ -1673,11 +1677,42 @@ local function buildDebugPanel(gui: ScreenGui)
 	local expanded = false
 	local list: ScrollingFrame
 	local listHeight = math.min(#defs * 34, 440)
-	Theme.Button({ Text = "🛠 Тест-панель", Color = C.Purple, Size = UDim2.new(1, -8, 0, 30), Position = UDim2.fromOffset(4, 4), MaxTextSize = 15, Parent = panel, OnClick = function()
+	-- Панель можно перетащить за заголовок (чтобы не мешала).
+	local dragStart: Vector3? = nil
+	local startPos = panel.Position
+	local dragged = false
+	local header = Theme.Button({ Text = "🛠 Тест-панель", Color = C.Purple, Size = UDim2.new(1, -8, 0, 30), Position = UDim2.fromOffset(4, 4), MaxTextSize = 15, Parent = panel, OnClick = function()
+		if dragged then
+			dragged = false
+			return
+		end
 		expanded = not expanded
 		panel.Size = UDim2.fromOffset(220, if expanded then 46 + listHeight else 38)
 		list.Visible = expanded
 	end })
+	header.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragStart = input.Position
+			startPos = panel.Position
+			dragged = false
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragStart and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local d = input.Position - dragStart
+			if d.Magnitude > 6 then
+				dragged = true
+			end
+			local s = (gui:FindFirstChildOfClass("UIScale") :: UIScale?)
+			local k = if s then s.Scale else 1
+			panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X / k, startPos.Y.Scale, startPos.Y.Offset + d.Y / k)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragStart = nil
+		end
+	end)
 	list = Theme.New("ScrollingFrame", {
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -1730,6 +1765,205 @@ function Windows.OpenFrames(): { Frame }
 	return out
 end
 
+-- =====================================================================
+-- ПИТОМЦЫ
+-- =====================================================================
+local releaseArmed: string? = nil
+
+local function petCard(parent: Instance, order: number, pet: any, height: number): (Frame, any, any)
+	local t = GameData.PetType(pet.Type)
+	local r = GameData.PetRarity(pet.Rarity)
+	local c = card(parent, height, order, r.Color)
+	Theme.IconBadge(c, t and t.Icon or "🐾", 46, r.Color:Lerp(C.Panel, 0.55), { Position = UDim2.fromOffset(10, (height - 46) / 2), ZIndex = 22 })
+	Theme.Label({ Text = string.format("<b>%s</b> · <font color=\"#%s\">%s</font>", t and t.Name or pet.Type, r.Color:ToHex(), r.Name), Size = UDim2.new(1, -300, 0, 22), Position = UDim2.fromOffset(66, 8), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, ZIndex = 22, Parent = c })
+	Theme.Label({ Text = string.format("%s +%d%%", Config.Pets.BoostNames[t and t.Boost or ""] or "", math.floor(r.Boost * 100 + 0.5)), TextColor3 = C.Muted, Size = UDim2.new(1, -300, 0, 20), Position = UDim2.fromOffset(66, 32), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 13, ZIndex = 22, Parent = c })
+	return c, t, r
+end
+
+local function renderPets()
+	local w = windows.Pets
+	local state = App.State
+	if not state or not state.Pets then
+		return
+	end
+	local pets = state.Pets
+	local scroll, nextOrder = newScroll(w)
+	local locked = state.Level < Config.Pets.Level
+	-- Бусты
+	section(scroll, "⚡", string.format("Бусты фермы · с собой %d из %d", #pets.Equipped, pets.Slots), nextOrder())
+	local anyBoost = false
+	for _, t in Config.Pets.Types do
+		local b = pets.Boosts[t.Boost]
+		if b and b > 0 then
+			anyBoost = true
+			hint(scroll, string.format("%s: <b>+%d%%</b>", Config.Pets.BoostNames[t.Boost], math.floor(b * 100 + 0.5)), nextOrder(), 34)
+		end
+	end
+	if not anyBoost then
+		hint(scroll, "Возьмите питомцев с собой — они ускоряют грядки, животных и постройки или дают больше монет и опыта за заказы. Чем выше редкость, тем сильнее буст.", nextOrder(), 48)
+	end
+	-- Яйца
+	section(scroll, "🥚", "Яйца питомцев", nextOrder())
+	for _, egg in Config.Pets.Eggs do
+		local c = card(scroll, 84, nextOrder(), if egg.Product then C.Purple else C.Gold)
+		Theme.IconBadge(c, egg.Icon, 50, if egg.Product then C.Purple else C.GoldDark, { Position = UDim2.fromOffset(12, 17), ZIndex = 22 })
+		Theme.Label({ Text = "<b>" .. egg.Name .. "</b>", TextColor3 = C.Gold, Size = UDim2.new(1, -270, 0, 24), Position = UDim2.fromOffset(74, 8), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 17, ZIndex = 22, Parent = c })
+		Theme.Label({ Text = "Шансы: " .. GameData.EggOdds(egg) .. ". Вид питомца — любой из пяти.", TextColor3 = C.Muted, Size = UDim2.new(1, -270, 0, 40), Position = UDim2.fromOffset(74, 34), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, MaxTextSize = 13, ZIndex = 22, Parent = c })
+		local label = if egg.Product then "Купить за Robux" else string.format("%s 💰", GameData.FormatNumber(egg.Price))
+		local b = Theme.Button({ Text = label, Color = if egg.Product then C.Purple else C.Gold, TextColor3 = if egg.Product then C.Text else C.Bg, Size = UDim2.fromOffset(170, 42), Position = UDim2.new(1, -182, 0.5, -21), MaxTextSize = 16, ZIndex = 22, Parent = c, OnClick = function()
+			if egg.Product then
+				buyProduct(egg.Product)
+			else
+				act("HatchEgg", egg.Id)
+			end
+		end })
+		if locked then
+			Theme.SetEnabled(b, false)
+		elseif not egg.Product then
+			Theme.SetEnabled(b, state.Coins >= egg.Price)
+		end
+	end
+	if locked then
+		hint(scroll, string.format("🔒 Питомцы открываются на уровне %d.", Config.Pets.Level), nextOrder(), 34)
+	end
+	-- Коллекция
+	section(scroll, "🐾", string.format("Мои питомцы · %d из %d", #pets.List, Config.Pets.MaxOwned), nextOrder())
+	if #pets.List == 0 then
+		hint(scroll, "Пока никого нет. Откройте яйцо — питомец сразу побежит за вами.", nextOrder(), 34)
+	end
+	-- сначала взятые с собой, потом по редкости
+	local list = table.clone(pets.List)
+	table.sort(list, function(a, b)
+		local ea, eb = table.find(pets.Equipped, a.Id) ~= nil, table.find(pets.Equipped, b.Id) ~= nil
+		if ea ~= eb then
+			return ea
+		end
+		local _, ra = GameData.PetRarity(a.Rarity)
+		local _, rb = GameData.PetRarity(b.Rarity)
+		if ra ~= rb then
+			return ra > rb
+		end
+		return a.Type < b.Type
+	end)
+	local inTrade = state.Trade and state.Trade.Mine.Pets or {}
+	for _, pet in list do
+		local equipped = table.find(pets.Equipped, pet.Id) ~= nil
+		local c, _, r = petCard(scroll, nextOrder(), pet, 66)
+		Theme.Button({ Text = if equipped then "✔ С собой" else "Взять", Color = if equipped then C.Green else C.Teal, Size = UDim2.fromOffset(110, 40), Position = UDim2.new(1, -240, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
+			act(if equipped then "UnequipPet" else "EquipPet", pet.Id, true)
+		end })
+		local armed = releaseArmed == pet.Id
+		local rel = Theme.Button({ Text = if armed then string.format("Точно? +%d", r.Release) else "Отпустить", Color = if armed then C.Red else C.PanelLight, Size = UDim2.fromOffset(110, 40), Position = UDim2.new(1, -122, 0.5, -20), MaxTextSize = 14, ZIndex = 22, Parent = c, Tooltip = string.format("Питомец уйдёт в лес, а вы получите %d 💰", r.Release), OnClick = function()
+			if releaseArmed == pet.Id then
+				releaseArmed = nil
+				act("ReleasePet", pet.Id)
+			else
+				releaseArmed = pet.Id
+				renderPets()
+			end
+		end })
+		if table.find(inTrade, pet.Id) then
+			Theme.SetEnabled(rel, false)
+		end
+	end
+	hint(scroll, "Меняться питомцами и монетами можно с другими игроками: «Соседи» → «🔄 Обмен». Обмен только внутри игры, оба игрока подтверждают.", nextOrder(), 48)
+end
+
+-- =====================================================================
+-- ОБМЕН
+-- =====================================================================
+local function renderTrade()
+	local w = windows.Trade
+	local state = App.State
+	local tr = state and state.Trade
+	if not state or not tr then
+		w.Close()
+		return
+	end
+	w.Title.Text = "Обмен с " .. tr.Partner
+	local scroll, nextOrder = newScroll(w)
+	local counting = (tr.EndsAt or 0) > 0
+	-- Статус
+	local status = card(scroll, 56, nextOrder(), if counting then C.Green else C.Gold)
+	local statusLabel = Theme.Label({ Text = "", Size = UDim2.new(1, -20, 1, -8), Position = UDim2.fromOffset(10, 4), MaxTextSize = 15, ZIndex = 22, Parent = status })
+	if counting then
+		timer(statusLabel, tr.EndsAt, function(left)
+			return string.format("✅ Оба готовы! Обмен через %d с… Ещё можно отменить.", math.ceil(left))
+		end)
+	else
+		statusLabel.Text = string.format("Вы: %s · %s: %s", if tr.Mine.Ready then "✔ готовы" else "выбираете", tr.Partner, if tr.Theirs.Ready then "✔ готов" else "выбирает")
+	end
+	-- Что я получаю
+	section(scroll, "📥", string.format("Вы получите от %s", tr.Partner), nextOrder())
+	if #tr.Theirs.Pets == 0 and tr.Theirs.Coins == 0 then
+		hint(scroll, "Пока ничего не предложено.", nextOrder(), 34)
+	end
+	if tr.Theirs.Coins > 0 then
+		hint(scroll, string.format("💰 <b>%s</b> монет", GameData.FormatNumber(tr.Theirs.Coins)), nextOrder(), 34)
+	end
+	for _, pet in tr.Theirs.Pets do
+		petCard(scroll, nextOrder(), pet, 62)
+	end
+	-- Что я отдаю
+	section(scroll, "📤", "Вы отдаёте", nextOrder())
+	local coinsRow = card(scroll, 56, nextOrder())
+	Theme.Label({ Text = string.format("💰 Монеты (у вас %s):", GameData.FormatNumber(state.Coins)), Size = UDim2.new(1, -220, 1, -8), Position = UDim2.fromOffset(12, 4), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 15, ZIndex = 22, Parent = coinsRow })
+	local box = Theme.New("TextBox", {
+		Text = tostring(tr.Mine.Coins),
+		PlaceholderText = "0",
+		ClearTextOnFocus = false,
+		Font = Theme.FontBold,
+		TextSize = 18,
+		TextColor3 = C.Text,
+		BackgroundColor3 = C.PanelLight,
+		Size = UDim2.fromOffset(180, 38),
+		Position = UDim2.new(1, -192, 0.5, -19),
+		ZIndex = 22,
+		Parent = coinsRow,
+	}) :: TextBox
+	Theme.Corner(box, 8)
+	box.FocusLost:Connect(function()
+		local n = tonumber((box.Text:gsub("%D", ""))) or 0
+		if n ~= tr.Mine.Coins then
+			act("TradeOffer", { Pets = tr.Mine.Pets, Coins = n }, true)
+		end
+	end)
+	local pets = state.Pets and state.Pets.List or {}
+	if #pets == 0 then
+		hint(scroll, "У вас пока нет питомцев — можно предложить монеты.", nextOrder(), 34)
+	end
+	for _, pet in pets do
+		local chosen = table.find(tr.Mine.Pets, pet.Id) ~= nil
+		local c = petCard(scroll, nextOrder(), pet, 62)
+		Theme.Button({ Text = if chosen then "✔ В обмене" else "+ Добавить", Color = if chosen then C.Green else C.PanelLight, Size = UDim2.fromOffset(140, 40), Position = UDim2.new(1, -152, 0.5, -20), MaxTextSize = 15, ZIndex = 22, Parent = c, OnClick = function()
+			local list = table.clone(tr.Mine.Pets)
+			local i = table.find(list, pet.Id)
+			if i then
+				table.remove(list, i)
+			else
+				table.insert(list, pet.Id)
+			end
+			act("TradeOffer", { Pets = list, Coins = tr.Mine.Coins }, true)
+		end })
+	end
+	-- Кнопки
+	local row = Theme.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 50), LayoutOrder = nextOrder(), ZIndex = 21, Parent = scroll })
+	Theme.Button({ Text = if tr.Mine.Ready then "Не готов" else "✔ Готов", Color = if tr.Mine.Ready then C.PanelLight else C.Green, Size = UDim2.new(0.5, -6, 1, -4), Position = UDim2.fromOffset(0, 2), MaxTextSize = 17, ZIndex = 22, Parent = row, OnClick = function()
+		act("TradeReady", not tr.Mine.Ready, true)
+	end })
+	Theme.Button({ Text = "✖ Отменить обмен", Color = C.Red, Size = UDim2.new(0.5, -6, 1, -4), Position = UDim2.new(0.5, 6, 0, 2), MaxTextSize = 17, ZIndex = 22, Parent = row, OnClick = function()
+		act("TradeCancel", nil, true)
+	end })
+	hint(scroll, "Проверьте, что получаете. Любое изменение снимает «Готов» у обоих. Меняются только питомцы и монеты внутри игры.", nextOrder(), 48)
+end
+
+function Windows.Close(name: string)
+	local w = windows[name]
+	if w and w.IsOpen() then
+		w.Close()
+	end
+end
+
 function Windows.CloseAll()
 	for _, w in windows do
 		if w.IsOpen() then
@@ -1759,6 +1993,13 @@ function Windows.Init(app: any, gui: ScreenGui)
 	windows.Help = Theme.Window(container, "Help", "Помочь соседу", Vector2.new(700, 560), nil, "🤝")
 	windows.Events = Theme.Window(container, "Events", "События", Vector2.new(720, 600), nil, "📅")
 	windows.Levels = Theme.Window(container, "Levels", "Путь фермера", Vector2.new(700, 600), nil, "⭐")
+	windows.Pets = Theme.Window(container, "Pets", "Питомцы", Vector2.new(720, 600), nil, "🐾")
+	windows.Trade = Theme.Window(container, "Trade", "Обмен", Vector2.new(700, 600), nil, "🔄")
+	windows.Trade.OnClose(function()
+		if App.State and App.State.Trade then
+			App.Action("TradeCancel")
+		end
+	end)
 
 	renderers.Barn = function()
 		renderBarn()
@@ -1795,6 +2036,12 @@ function Windows.Init(app: any, gui: ScreenGui)
 	renderers.Levels = function()
 		renderLevels()
 	end
+	renderers.Pets = function()
+		renderPets()
+	end
+	renderers.Trade = function()
+		renderTrade()
+	end
 
 	task.spawn(function()
 		while true do
@@ -1820,7 +2067,8 @@ function Windows.Init(app: any, gui: ScreenGui)
 	App.OnState(function()
 		timers = {}
 		for name, w in windows do
-			if w.IsOpen() and name ~= "Draw" and name ~= "Market" and name ~= "Social" and name ~= "Help" then
+			local typing = name == "Trade" and UserInputService:GetFocusedTextBox() ~= nil
+			if w.IsOpen() and not typing and name ~= "Draw" and name ~= "Market" and name ~= "Social" and name ~= "Help" then
 				local render = renderers[name]
 				if render then
 					render(lastArg[name])

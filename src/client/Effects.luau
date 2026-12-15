@@ -250,6 +250,38 @@ function Effects.OnFx(kind: string, payload: any)
 	elseif kind == "Helped" then
 		Theme.PlaySound("Collect", 0.7)
 		confetti(15)
+	elseif kind == "PetHatched" then
+		local t = GameData.PetType(payload.Type or "")
+		local r, rIndex = GameData.PetRarity(payload.Rarity or "")
+		Theme.PlaySound(if rIndex >= 3 then "Finale" else "Hatch", 1)
+		confetti(15 + rIndex * 15)
+		flash(r.Color, 0.25 + rIndex * 0.05)
+		Hud.Banner(string.format("%s %s!", t and t.Icon or "🐾", r.Name .. " питомец"), string.format("Из яйца вылупился %s. %s +%d%%.", t and t.Name or "", Config.Pets.BoostNames[t and t.Boost or ""] or "", math.floor(r.Boost * 100 + 0.5)), {
+			Duration = 7,
+			ButtonText = "Мои питомцы",
+			OnButton = function()
+				App.Open("Pets")
+			end,
+		})
+	elseif kind == "TradeInvite" then
+		Theme.PlaySound("Collect", 0.6)
+		local from = tostring(payload.From or "Сосед")
+		Hud.Banner("🔄 Предложение обмена", from .. " хочет обменяться питомцами или монетами.", {
+			Duration = 20,
+			ButtonText = "Открыть обмен",
+			OnButton = function()
+				App.Action("TradeAnswer", { UserId = payload.UserId, Accept = true })
+			end,
+		})
+	elseif kind == "TradeOpen" then
+		App.Open("Trade")
+	elseif kind == "TradeClosed" then
+		App.Close("Trade")
+	elseif kind == "TradeDone" then
+		Theme.PlaySound("Sale", 0.9)
+		confetti(30)
+		App.Close("Trade")
+		Hud.Banner("✅ Обмен завершён", string.format("Вы получили от %s: %s", tostring(payload.Partner), tostring(payload.Got)), { Duration = 7 })
 	elseif kind == "Chest" then
 		Theme.PlaySound("Finale", 0.9)
 		confetti(50)

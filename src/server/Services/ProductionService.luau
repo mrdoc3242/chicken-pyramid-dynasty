@@ -65,7 +65,7 @@ function ProductionService.Start(session: any, buildingId: any, recipeId: any): 
 	if #b.Queue == 0 then
 		b.StartedAt = os.time()
 	end
-	table.insert(b.Queue, { R = recipe.Id, D = S.Farm.Duration(session, recipe.Time) })
+	table.insert(b.Queue, { R = recipe.Id, D = S.Farm.Duration(session, recipe.Time, "Production") })
 	ProductionService.RenderBuilding(session, buildingId)
 	S.Players.MarkDirty(session)
 	return true, string.format("%s: начали делать %s", (Config.Buildings :: any)[buildingId].Name, GameData.ItemLabel(recipe.Id))

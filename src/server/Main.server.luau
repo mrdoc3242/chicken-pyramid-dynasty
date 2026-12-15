@@ -25,6 +25,8 @@ local S: any = {
 	Expansion = require(ServicesFolder.ExpansionService),
 	Events = require(ServicesFolder.EventService),
 	Social = require(ServicesFolder.SocialService),
+	Pets = require(ServicesFolder.PetService),
+	Trade = require(ServicesFolder.TradeService),
 }
 
 -- 1. Карта (генерируется, если её нет в Workspace).
@@ -48,6 +50,8 @@ S.MiniGame.Init(S)
 S.Expansion.Init(S)
 S.Events.Init(S)
 S.Social.Init(S)
+S.Pets.Init(S)
+S.Trade.Init(S)
 
 -- 3. Циклы и обработчики.
 S.Farm.Start()

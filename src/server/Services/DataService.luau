@@ -92,6 +92,8 @@ function DataService.Default(): any
 		Event = { Season = "", Points = 0, Claimed = 0, Orders = {} }, -- сезонное событие
 		HelpsGiven = { Day = 0, Count = 0 }, -- помощь соседям с заказами за день
 		Visitors = {}, -- журнал гостей { Name, Kind, At }
+		Pets = {}, -- питомцы { Id, Type, Rarity, At }
+		PetsEquipped = {}, -- Id питомцев, взятых с собой
 		Stats = {
 			Harvests = 0,
 			Orders = 0,

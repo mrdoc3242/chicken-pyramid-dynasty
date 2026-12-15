@@ -119,16 +119,19 @@ function OrderService.Deliver(session: any, slot: any): (boolean, string?)
 		return false, "Не хватает: " .. S.Farm.Missing(session, o.Items)
 	end
 	S.Farm.RemoveItems(session, o.Items)
-	S.Farm.AddCoins(session, o.Coins, "Заказ")
-	S.Farm.AddXp(session, o.Xp)
+	-- Питомцы (лисичка, совёнок) добавляют монеты и опыт за заказ.
+	local coins = math.floor(o.Coins * S.Pets.RewardFactor(session, "Coins") + 0.5)
+	local xp = math.floor(o.Xp * S.Pets.RewardFactor(session, "Xp") + 0.5)
+	S.Farm.AddCoins(session, coins, "Заказ")
+	S.Farm.AddXp(session, xp)
 	session.Data.Stats.Orders += 1
 	S.Rewards.Track(session, "Order", 1)
 	S.Events.OnOrderDelivered(session)
-	S.Players.Fx(session.Player, "OrderDone", { Customer = o.Customer, Coins = o.Coins, Xp = o.Xp })
+	S.Players.Fx(session.Player, "OrderDone", { Customer = o.Customer, Coins = coins, Xp = xp })
 	session.Data.Orders[slot] = { Items = {}, Coins = 0, Xp = 0, Customer = o.Customer, NextAt = os.time() + GameData.Seconds("OrderDelay") }
 	OrderService.RenderBoard(session)
 	S.Players.SaveSoon(session)
-	return true, string.format("%s благодарит вас! +%d 💰 +%d ⭐", o.Customer, o.Coins, o.Xp)
+	return true, string.format("%s благодарит вас! +%d 💰 +%d ⭐", o.Customer, coins, xp)
 end
 
 function OrderService.Discard(session: any, slot: any): (boolean, string?)
