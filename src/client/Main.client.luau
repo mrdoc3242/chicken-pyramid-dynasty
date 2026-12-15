@@ -1,5 +1,5 @@
 --!strict
--- Hen Haven — клиентская точка входа.
+-- Build your Farm — клиентская точка входа.
 -- Весь интерфейс генерируется скриптом (адаптивно для ПК, мобильных и консолей).
 
 local Players = game:GetService("Players")
@@ -16,6 +16,9 @@ local Tutorial = require(Client.UI.Tutorial)
 local Effects = require(Client.Effects)
 local Music = require(Client.Music)
 local Atmosphere = require(Client.Atmosphere)
+local Creatures = require(Client.Creatures)
+local Vehicles = require(Client.Vehicles)
+local EggGallery = require(Client.EggGallery)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 
 local player = Players.LocalPlayer
@@ -55,6 +58,10 @@ end
 
 function App.Open(name: string, arg: any?)
 	Windows.Open(name, arg)
+end
+
+function App.Close(name: string)
+	Windows.Close(name)
 end
 
 -- ---------------------------------------------------------------------
@@ -133,6 +140,9 @@ Effects.Init(App, Hud, gui)
 Sounds.InitClient()
 Music.Init()
 Atmosphere.Init()
+Creatures.Init()
+Vehicles.Init()
+EggGallery.Init(App)
 
 -- ---------------------------------------------------------------------
 -- Сетевые события

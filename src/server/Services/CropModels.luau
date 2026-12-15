@@ -173,7 +173,23 @@ local function pumpkin(parent: Instance, cf: CFrame, stage: number, r: Random)
 	cyl(parent, body * CFrame.new(0, size * 0.3, 0), 0.3, 0.14, Color3.fromRGB(100, 120, 50))
 end
 
+-- Клюква: низкий кустик с мелкими листиками и россыпью красных ягод.
+local function cranberry(parent: Instance, cf: CFrame, stage: number, r: Random)
+	local ripe = stage == 3
+	for i = 1, 6 do
+		local a = i / 6 * math.pi * 2 + r:NextNumber(-0.3, 0.3)
+		p(parent, cf * CFrame.new(math.cos(a) * 0.45, 0.22 + (i % 2) * 0.08, math.sin(a) * 0.45), Vector3.new(0.5, 0.2, 0.5), if i % 2 == 0 then DARK_GREEN else GREEN, Enum.PartType.Ball)
+	end
+	local n = if ripe then 7 else 3
+	for i = 1, n do
+		local a = i / n * math.pi * 2 + r:NextNumber(-0.2, 0.2)
+		local rad = r:NextNumber(0.15, 0.6)
+		p(parent, cf * CFrame.new(math.cos(a) * rad, 0.38, math.sin(a) * rad), Vector3.one * (if ripe then 0.26 else 0.18), if ripe then Color3.fromRGB(200, 24, 50) else Color3.fromRGB(240, 200, 200), Enum.PartType.Ball)
+	end
+end
+
 local BUILDERS: { [string]: (Instance, CFrame, number, Random) -> () } = {
+	Cranberry = cranberry,
 	Wheat = wheat,
 	Corn = corn,
 	Carrot = carrot,

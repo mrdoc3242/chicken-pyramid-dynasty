@@ -21,12 +21,27 @@ local SPOTS = {
 	Vector3.new(6, 0, 3.5),
 }
 
+-- Сколько животное может отойти от своего места (полуразмеры). Места стоят через 6 стадов,
+-- поэтому соседи не сталкиваются.
+local WANDER: { [string]: Vector3 } = {
+	Chicken = Vector3.new(2, 0, 2.4),
+	GoldenHen = Vector3.new(2, 0, 2.4),
+	Pig = Vector3.new(1.3, 0, 2),
+	Sheep = Vector3.new(1.1, 0, 2),
+	RainbowSheep = Vector3.new(1.1, 0, 2),
+	Cow = Vector3.new(0.6, 0, 1.8),
+}
+
 local function animalDef(a: any): any
 	return (Config.Animals :: any)[a.Type]
 end
 
 function AnimalService.Interval(session: any, a: any): number
-	return GameData.Scaled(animalDef(a).Time)
+	local t = math.floor(GameData.Scaled(animalDef(a).Time) * S.Pets.TimeFactor(session, "Animals"))
+	if session.FastTimers then
+		t = math.max(5, math.floor(t * Config.Testers.FastFactor))
+	end
+	return t
 end
 
 function AnimalService.Working(a: any): boolean
@@ -103,10 +118,14 @@ local function buildPenStructure(folder: Instance, lotCF: CFrame, penId: string)
 	rail(Vector3.new(hw, 0, -hd), Vector3.new(hw, 0, -2.5))
 	rail(Vector3.new(hw, 0, 2.5), Vector3.new(hw, 0, hd))
 	-- пол
-	local floorColor = if penId == "Coop" then Color3.fromRGB(214, 186, 120) elseif penId == "CowBarn" then Color3.fromRGB(150, 120, 80) else Color3.fromRGB(120, 180, 90)
-	make("Part", { Name = "Floor", Size = Vector3.new(w - 0.6, 0.3, d - 0.6), CFrame = lotCF * CFrame.new(0, 0.45, 0), Color = floorColor, Material = if penId == "SheepPen" then Enum.Material.Grass else Enum.Material.Ground, CanCollide = false }, folder)
+	local floorColor = if penId == "Coop" then Color3.fromRGB(214, 186, 120) elseif penId == "CowBarn" then Color3.fromRGB(150, 120, 80) elseif penId == "PigPen" then Color3.fromRGB(128, 96, 64) else Color3.fromRGB(120, 180, 90)
+	make("Part", { Name = "Floor", Size = Vector3.new(w - 0.6, 0.3, d - 0.6), CFrame = lotCF * CFrame.new(0, 0.45, 0), Color = floorColor, Material = if penId == "SheepPen" then Enum.Material.Grass elseif penId == "PigPen" then Enum.Material.Mud else Enum.Material.Ground, CanCollide = false }, folder)
+	if penId == "PigPen" then
+		-- лужица, в которой любят валяться поросята
+		make("Part", { Name = "Puddle", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 5, 5), CFrame = lotCF * CFrame.new(-6, 0.62, 3) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(96, 70, 44), Material = Enum.Material.Mud, CanCollide = false }, folder)
+	end
 	-- домик в глубине загона
-	local shedColor = if penId == "Coop" then Color3.fromRGB(196, 140, 80) elseif penId == "CowBarn" then Color3.fromRGB(176, 56, 48) else Color3.fromRGB(110, 150, 200)
+	local shedColor = if penId == "Coop" then Color3.fromRGB(196, 140, 80) elseif penId == "CowBarn" then Color3.fromRGB(176, 56, 48) elseif penId == "PigPen" then Color3.fromRGB(236, 150, 160) else Color3.fromRGB(110, 150, 200)
 	local shed = lotCF * CFrame.new(-hw - 3.5, 0, 0)
 	make("Part", { Name = "Shed", Size = Vector3.new(6, 6, 10), CFrame = shed * CFrame.new(0, 3, 0), Color = shedColor, Material = Enum.Material.WoodPlanks }, folder)
 	make("WedgePart", { Name = "ShedRoofL", Size = Vector3.new(10.6, 2.6, 3.4), CFrame = shed * CFrame.new(-1.6, 7.3, 0) * CFrame.Angles(0, math.rad(-90), 0) * CFrame.Angles(0, math.pi, 0), Color = Color3.fromRGB(70, 60, 60), Material = Enum.Material.Slate }, folder)
@@ -116,7 +135,7 @@ local function buildPenStructure(folder: Instance, lotCF: CFrame, penId: string)
 	make("Part", { Name = "Trough", Size = Vector3.new(1.6, 1, 4), CFrame = lotCF * CFrame.new(hw - 1.6, 0.8, -4.8), Color = Color3.fromRGB(140, 96, 56), Material = Enum.Material.WoodPlanks }, folder)
 	make("Part", { Name = "TroughFeed", Size = Vector3.new(1.2, 0.3, 3.6), CFrame = lotCF * CFrame.new(hw - 1.6, 1.25, -4.8), Color = Color3.fromRGB(230, 200, 110), Material = Enum.Material.Grass, CanCollide = false }, folder)
 	make("Part", { Name = "WashTub", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 3, 3), CFrame = lotCF * CFrame.new(hw - 1.8, 0.9, 4.6) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(170, 175, 185), Material = Enum.Material.Metal }, folder)
-	make("Part", { Name = "WashWater", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 2.6, 2.6), CFrame = lotCF * CFrame.new(hw - 1.8, 1.5, 4.6) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(110, 190, 240), Material = Enum.Material.Glass, Transparency = 0.25, CanCollide = false }, folder)
+	make("Part", { Name = "WashWater", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.06, 2.5, 2.5), CFrame = lotCF * CFrame.new(hw - 1.8, 1.64, 4.6) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(110, 190, 240), Material = Enum.Material.Glass, Transparency = 0.25, CanCollide = false }, folder)
 	local _ = w
 end
 
@@ -179,7 +198,10 @@ local function addStatus(model: Model)
 	if not root then
 		return
 	end
-	local gui = make("BillboardGui", { Name = "Status", Size = UDim2.fromOffset(170, 44), StudsOffsetWorldSpace = Vector3.new(0, root.Size.Y + 2.6, 0), LightInfluence = 0, MaxDistance = 55 }, root)
+	local tagY = model:GetAttribute("TagY")
+	local y = if type(tagY) == "number" then tagY else root.Size.Y + 2.6
+	-- над именем: та же точка, но сдвиг вверх на экране (имя сдвинуто вниз)
+	local gui = make("BillboardGui", { Name = "Status", Size = UDim2.fromOffset(170, 44), StudsOffsetWorldSpace = Vector3.new(0, y, 0), SizeOffset = Vector2.new(0, 0.6), LightInfluence = 0, MaxDistance = 55 }, root)
 	local frame = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(26, 22, 36), BackgroundTransparency = 0.25 }, gui)
 	make("UICorner", { CornerRadius = UDim.new(0, 10) }, frame)
 	make("TextLabel", { Name = "Text", BackgroundTransparency = 1, Size = UDim2.new(1, -10, 1, -4), Position = UDim2.fromOffset(5, 2), Font = Enum.Font.GothamBold, TextScaled = true, TextColor3 = Color3.new(1, 1, 1), Text = "" }, frame)
@@ -255,14 +277,27 @@ function AnimalService.RefreshPenStatus(session: any, penId: string)
 	local def = (Config.Pens :: any)[penId]
 	local lotPrompt = station:FindFirstChild("LotPrompt") :: ProximityPrompt?
 	local care = station:FindFirstChild("CarePrompt") :: ProximityPrompt?
+	local zoneOpen = S.Expansion.IsOpen(session, GameData.ZoneOfPen(penId))
+	if lotPrompt then
+		lotPrompt.Enabled = zoneOpen and not session.Data.Pens[penId]
+	end
+	if not zoneOpen then
+		-- зона расширения ещё заросла: загона не видно
+		if label then
+			label.Text = ""
+		end
+		if care then
+			care:Destroy()
+		end
+		return
+	end
 	if pen then
 		if label then
 			label.Text = penSummary(session, penId)
 		end
+		-- загон построен: всё делается одной кнопкой E (уход; если делать нечего — окно загона)
 		if lotPrompt then
-			lotPrompt.ActionText = "Открыть загон"
-			lotPrompt.KeyboardKeyCode = Enum.KeyCode.F
-			lotPrompt.GamepadKeyCode = Enum.KeyCode.ButtonY
+			lotPrompt.Enabled = false
 		end
 		if not care then
 			local p = make("ProximityPrompt", { Name = "CarePrompt", ObjectText = def.Name, HoldDuration = 0.25, MaxActivationDistance = 11, RequiresLineOfSight = false }, nil)
@@ -301,8 +336,9 @@ function AnimalService.RenderPen(session: any, penId: string)
 	session.AnimalModels[penId] = {}
 	local lot = session.Plot.PenLots[penId]
 	local pen = session.Data.Pens[penId]
-	lot.Transparency = if pen then 1 else 0.15
-	if pen then
+	local zoneOpen = S.Expansion.IsOpen(session, GameData.ZoneOfPen(penId))
+	lot.Transparency = if pen or not zoneOpen then 1 else 0.15
+	if pen and zoneOpen then
 		local folder = Instance.new("Folder")
 		folder.Name = name
 		local lotCF = lot.CFrame * CFrame.new(0, -0.2, 0)
@@ -313,6 +349,9 @@ function AnimalService.RenderPen(session: any, penId: string)
 			if spot then
 				local root = lotCF * CFrame.new(spot + Vector3.new(0, 0.6, 0)) * CFrame.Angles(0, -math.pi / 2, 0)
 				local model = S.Models.BuildAnimal(a.Type, root, a.Name)
+				-- область, по которой животное гуляет (в осях модели: X — поперёк загона, Z — вдоль)
+				local box = WANDER[a.Type] or WANDER.Chicken
+				model:SetAttribute("WanderBox", box)
 				addStatus(model)
 				local label = statusLabel(model)
 				if label then
@@ -358,6 +397,15 @@ end
 -- ---------------------------------------------------------------------
 -- Действия
 -- ---------------------------------------------------------------------
+-- Анимация кормления или мытья: клиент (Creatures.luau) видит атрибут и проигрывает её.
+local function playAnim(session: any, penId: string, index: number, kind: string)
+	local models = session.AnimalModels and session.AnimalModels[penId]
+	local model = models and models[index]
+	if model then
+		model:SetAttribute(kind .. "Until", workspace:GetServerTimeNow() + (if kind == "Eat" then 4 else 3))
+	end
+end
+
 local function penOf(session: any, penId: any): any
 	if type(penId) ~= "string" then
 		return nil
@@ -372,7 +420,7 @@ function AnimalService.Feed(session: any, penId: any, silent: boolean?): (boolea
 	end
 	local fed = 0
 	local lacking: string? = nil
-	for _, a in pen.Animals do
+	for i, a in pen.Animals do
 		if not a.Fed then
 			local feedId = animalDef(a).Feed
 			if S.Farm.Count(session, feedId) > 0 then
@@ -380,6 +428,7 @@ function AnimalService.Feed(session: any, penId: any, silent: boolean?): (boolea
 				a.Fed = true
 				a.LastTick = os.time()
 				fed += 1
+				playAnim(session, penId, i, "Eat")
 			else
 				lacking = feedId
 			end
@@ -409,11 +458,12 @@ function AnimalService.Wash(session: any, penId: any, silent: boolean?): (boolea
 		return false, "Загон не построен"
 	end
 	local washed = 0
-	for _, a in pen.Animals do
+	for i, a in pen.Animals do
 		if not a.Clean then
 			a.Clean = true
 			a.LastTick = os.time()
 			washed += 1
+			playAnim(session, penId, i, "Wash")
 		end
 	end
 	if washed == 0 then
@@ -658,7 +708,7 @@ function AnimalService.Cleanup(session: any)
 	if session.Plot then
 		for _, penId in Config.PenOrder do
 			local lot = session.Plot.PenLots[penId]
-			lot.Transparency = 0.15
+			lot.Transparency = if GameData.ZoneOfPen(penId) then 1 else 0.15
 			local station = lot:FindFirstChild("Station")
 			if station then
 				local label = station:FindFirstChild("Text", true) :: TextLabel?

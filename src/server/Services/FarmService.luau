@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local GameData = require(ReplicatedStorage.Shared.GameData)
 local Decor = require(script.Parent.Decor)
 local CropModels = require(script.Parent.CropModels)
+local Showcase = require(script.Parent.Showcase)
 
 local FarmService = {}
 local S: any = nil
@@ -51,20 +52,66 @@ function FarmService.AddXp(session: any, amount: number)
 		leveled = true
 		local gift = Config.Levels.CoinsPerLevel * data.Level
 		data.Coins += gift
-		S.Players.Fx(session.Player, "LevelUp", { Level = data.Level, Coins = gift, Unlocks = FarmService.UnlocksAt(data.Level) })
+		local rewards = FarmService.GrantLevelReward(session, data.Level)
+		local tier, house = GameData.FarmhouseTier(data.Level)
+		S.Players.Fx(session.Player, "LevelUp", {
+			Level = data.Level,
+			Coins = gift,
+			Rewards = rewards,
+			Unlocks = FarmService.UnlocksAt(data.Level),
+			House = if house.Level == data.Level and tier > 1 then house.Name else nil,
+		})
 	end
 	if leveled then
 		S.Orders.EnsureSlots(session)
 		FarmService.RenderAll(session)
+		S.Expansion.OnLevelUp(session)
 		S.Players.SaveSoon(session)
 	end
 	S.Leaderboard.UpdateStats(session)
 	S.Players.MarkDirty(session)
 end
 
+-- Особая награда уровня из Config.LevelRewards. Возвращает список строк для окна нового уровня.
+function FarmService.GrantLevelReward(session: any, level: number): { string }
+	local r = (Config.LevelRewards :: any)[level]
+	local out = {}
+	if not r then
+		return out
+	end
+	local data = session.Data
+	if r.Coins then
+		data.Coins += r.Coins
+		table.insert(out, string.format("💰 +%d бонус", r.Coins))
+	end
+	if r.Fertilizer then
+		data.Fertilizer += r.Fertilizer
+		table.insert(out, string.format("🌱 Удобрение ×%d", r.Fertilizer))
+	end
+	if r.Items then
+		FarmService.AddItems(session, r.Items, true)
+		table.insert(out, GameData.FormatItems(r.Items))
+	end
+	if r.BarnUpgrade and data.BarnUpgrades < Config.Barn.MaxUpgrades then
+		data.BarnUpgrades = math.min(Config.Barn.MaxUpgrades, data.BarnUpgrades + r.BarnUpgrade)
+		table.insert(out, string.format("🏚 Амбар +%d мест", Config.Barn.Step * r.BarnUpgrade))
+	end
+	if r.Decor and not data.Decor[r.Decor] then
+		data.Decor[r.Decor] = true
+		local d = GameData.Decor(r.Decor)
+		table.insert(out, string.format("%s %s", d and d.Icon or "🎁", d and d.Title or r.Decor))
+	end
+	return out
+end
+
 -- Что открывается на уровне (для баннера).
 function FarmService.UnlocksAt(level: number): { string }
 	local out = {}
+	for _, e in Config.Expansions do
+		if e.Level == level then
+			table.insert(out, string.format("%s Новая земля: %s", e.Icon, e.Name))
+		end
+	end
 	for _, c in Config.Crops do
 		if c.Level == level then
 			table.insert(out, GameData.ItemLabel(c.Id))
@@ -92,6 +139,11 @@ function FarmService.UnlocksAt(level: number): { string }
 			table.insert(out, d.Icon .. " " .. d.Title)
 		end
 	end
+	for i, h in Config.Farmhouse do
+		if i > 1 and h.Level == level then
+			table.insert(out, "🏡 " .. h.Name)
+		end
+	end
 	return out
 end
 
@@ -100,12 +152,18 @@ function FarmService.BoostActive(session: any): boolean
 end
 
 -- Длительность работы с учётом Studio и ускорителя.
-function FarmService.Duration(session: any, base: number): number
+function FarmService.Duration(session: any, base: number, kind: string?): number
 	local d = GameData.Scaled(base)
+	if kind then
+		d *= S.Pets.TimeFactor(session, kind)
+	end
+	if session.FastTimers then
+		d = math.max(2, math.floor(d * Config.Testers.FastFactor))
+	end
 	if FarmService.BoostActive(session) then
 		d = math.max(2, math.floor(d / Config.Boost.Multiplier))
 	end
-	return d
+	return math.max(2, math.floor(d))
 end
 
 -- ---------------------------------------------------------------------
@@ -362,6 +420,9 @@ function FarmService.Plant(session: any, index: number, cropId: string, fertiliz
 	if not crop then
 		return false, "Неизвестная культура"
 	end
+	if crop.Event and not GameData.EventActive(crop.Event) then
+		return false, GameData.ItemLabel(cropId) .. " растёт только во время сезонного события"
+	end
 	local data = session.Data
 	if data.Level < crop.Level then
 		return false, string.format("%s открывается на уровне %d", GameData.ItemLabel(cropId), crop.Level)
@@ -381,7 +442,7 @@ function FarmService.Plant(session: any, index: number, cropId: string, fertiliz
 	local field = f :: any
 	field.Crop = cropId
 	field.PlantedAt = os.time()
-	field.Duration = FarmService.Duration(session, crop.GrowTime)
+	field.Duration = FarmService.Duration(session, crop.GrowTime, "Crops")
 	field.Fertilized = fertilize == true
 	S.Rewards.Track(session, "Plant", 1)
 	FarmService.RenderField(session, index)
@@ -410,7 +471,8 @@ function FarmService.Harvest(session: any, index: number): (boolean, string?)
 	session.Data.Stats.Harvests += 1
 	FarmService.AddXp(session, GameData.Item(cropId).Xp * amount)
 	S.Rewards.Track(session, "Harvest", amount)
-	S.Players.Fx(session.Player, "Harvest", { Item = cropId, Count = amount, Index = index })
+	local fieldPart = session.Plot and session.Plot.Fields[index]
+	S.Players.Fx(session.Player, "Harvest", { Item = cropId, Count = amount, Index = index, Pos = fieldPart and fieldPart.Position })
 	FarmService.RenderField(session, index)
 	return true, string.format("+%s", GameData.ItemLabel(cropId, amount))
 end
@@ -549,6 +611,10 @@ function FarmService.Build(session: any, kind: any, id: any): (boolean, string?)
 		if data.Pens[id] then
 			return false, "Уже построено"
 		end
+		local zone = GameData.ZoneOfPen(id)
+		if not S.Expansion.IsOpen(session, zone) then
+			return false, string.format("Сначала откройте новую землю «%s»", Config.Expansions[zone :: number].Name)
+		end
 		if data.Level < def.Level then
 			return false, string.format("%s откроется на уровне %d", def.Name, def.Level)
 		end
@@ -570,6 +636,10 @@ function FarmService.Build(session: any, kind: any, id: any): (boolean, string?)
 		end
 		if data.Buildings[id] then
 			return false, "Уже построено"
+		end
+		local zone = GameData.ZoneOfBuilding(id)
+		if not S.Expansion.IsOpen(session, zone) then
+			return false, string.format("Сначала откройте новую землю «%s»", Config.Expansions[zone :: number].Name)
 		end
 		if data.Level < def.Level then
 			return false, string.format("%s откроется на уровне %d", def.Name, def.Level)
@@ -675,10 +745,43 @@ function FarmService.RenderBarn(session: any)
 	end
 end
 
+-- Дом фермера: ступень зависит от уровня, перестраивается только при смене ступени.
+function FarmService.RenderFarmhouse(session: any)
+	local plot = session.Plot
+	if not plot then
+		return
+	end
+	local tier = GameData.FarmhouseTier(session.Data.Level)
+	local dyn = plot.Dynamic
+	local old = dyn:FindFirstChild("Farmhouse")
+	if old and old:GetAttribute("Tier") == tier then
+		return
+	end
+	if old then
+		old:Destroy()
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "Farmhouse"
+	folder:SetAttribute("Tier", tier)
+	local layout = require(script.Parent.MapBuilder).Layout.Farmhouse :: Vector3
+	local station = Showcase.BuildFarmhouse(folder, plot.CFrame * CFrame.new(layout), tier, session.Player.DisplayName)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "FarmhousePrompt"
+	prompt.ActionText = "Путь фермера"
+	prompt.ObjectText = "Дом фермера"
+	prompt.HoldDuration = 0.25
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute("Kind", "Farmhouse")
+	prompt.Parent = station
+	folder.Parent = dyn
+end
+
 function FarmService.RenderAll(session: any)
 	syncVipFields(session)
 	FarmService.RenderFields(session)
 	FarmService.RenderDecor(session)
+	FarmService.RenderFarmhouse(session)
 	FarmService.RenderSign(session)
 	FarmService.RenderBarn(session)
 	S.Animals.RenderAll(session)
@@ -805,9 +908,55 @@ function FarmService.Init(services: any)
 	P.RegisterPrompt("Barn", true, function(session)
 		P.Fx(session.Player, "Open", { Name = "Barn" })
 	end)
+	P.RegisterPrompt("Farmhouse", false, function(session, _prompt, owner)
+		if owner and owner ~= session then
+			local _, house = GameData.FarmhouseTier(owner.Data.Level)
+			P.Notify(session.Player, string.format("🏡 %s фермера %s · уровень %d", house.Name, owner.Player.DisplayName, owner.Data.Level), "info")
+			return
+		end
+		P.Fx(session.Player, "Open", { Name = "Levels" })
+	end)
+end
+
+-- Сбор урожая пробежкой: если хозяин фермы пробегает по созревшей грядке, урожай собирается сам.
+local function runHarvest(session: any)
+	local plot = session.Plot
+	local character = session.Player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not plot or not hrp then
+		return
+	end
+	if (session.RunHarvestBlockedUntil or 0) > os.clock() then
+		return
+	end
+	local reach: number = session.HarvestReach or 4.6 -- трактор собирает шире
+	for i, field in plot.Fields do
+		local rel = field.CFrame:PointToObjectSpace(hrp.Position)
+		if math.abs(rel.X) < reach and math.abs(rel.Z) < reach and rel.Y > -1 and rel.Y < 7 then
+			if FarmService.FieldState(session, i) == "Ripe" then
+				local ok = FarmService.Harvest(session, i)
+				if not ok then
+					-- амбар полон: не спамим сообщением, пробуем снова через несколько секунд
+					session.RunHarvestBlockedUntil = os.clock() + 4
+					return
+				end
+			end
+		end
+	end
 end
 
 function FarmService.Start()
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			for _, session in S.Players.All() do
+				local ok, err = pcall(runHarvest, session)
+				if not ok then
+					warn("[HenHaven] runHarvest:", err)
+				end
+			end
+		end
+	end)
 	task.spawn(function()
 		local t = 0
 		while true do

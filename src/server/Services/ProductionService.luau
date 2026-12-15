@@ -50,8 +50,9 @@ function ProductionService.Start(session: any, buildingId: any, recipeId: any): 
 	if not recipe or recipe.Building ~= buildingId then
 		return false, "Этот товар здесь не делают"
 	end
-	if data.Level < recipe.Level then
-		return false, string.format("%s откроется на уровне %d", GameData.ItemLabel(recipe.Id), recipe.Level)
+	local lock = GameData.RecipeLock(data.Level, data.Expansions or 0, recipe)
+	if lock then
+		return false, string.format("%s: %s", GameData.ItemLabel(recipe.Id), lock)
 	end
 	update(b, os.time())
 	if #b.Queue >= ProductionService.QueueSize(session) then
@@ -64,7 +65,7 @@ function ProductionService.Start(session: any, buildingId: any, recipeId: any): 
 	if #b.Queue == 0 then
 		b.StartedAt = os.time()
 	end
-	table.insert(b.Queue, { R = recipe.Id, D = S.Farm.Duration(session, recipe.Time) })
+	table.insert(b.Queue, { R = recipe.Id, D = S.Farm.Duration(session, recipe.Time, "Production") })
 	ProductionService.RenderBuilding(session, buildingId)
 	S.Players.MarkDirty(session)
 	return true, string.format("%s: начали делать %s", (Config.Buildings :: any)[buildingId].Name, GameData.ItemLabel(recipe.Id))
@@ -199,6 +200,11 @@ local function buildHouse(folder: Instance, cf: CFrame, id: string)
 		make("Part", { Name = "SiloTop", Shape = Enum.PartType.Ball, Size = Vector3.new(4, 4, 4), CFrame = cf * CFrame.new(-8.4, 12, 2), Color = Color3.fromRGB(170, 60, 50) }, folder)
 	elseif id == "Dairy" then
 		make("Part", { Name = "Tank", Shape = Enum.PartType.Cylinder, Size = Vector3.new(4, 3, 3), CFrame = cf * CFrame.new(-8, 1.6, -2) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(240, 240, 245), Material = Enum.Material.Metal }, folder)
+	elseif id == "TruffleKitchen" then
+		make("Part", { Name = "Pot", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.8, 2.6, 2.6), CFrame = cf * CFrame.new(-8, 0.9, -2) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(70, 70, 76), Material = Enum.Material.Metal }, folder)
+		for i = 0, 2 do
+			make("Part", { Name = "Mushroom", Shape = Enum.PartType.Ball, Size = Vector3.new(0.9, 0.9, 0.9), CFrame = cf * CFrame.new(-8.6 + i * 0.6, 2, -2 + (i % 2) * 0.4), Color = Color3.fromRGB(120, 86, 60) }, folder)
+		end
 	elseif id == "Loom" then
 		make("Part", { Name = "Spool", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.4, 3, 3), CFrame = cf * CFrame.new(-8, 1.6, -2), Color = Color3.fromRGB(190, 110, 230), Material = Enum.Material.Fabric }, folder)
 	elseif id == "Bakery" then
@@ -224,6 +230,23 @@ function ProductionService.RenderBuilding(session: any, id: string)
 	local b = session.Data.Buildings[id]
 	local def = (Config.Buildings :: any)[id]
 	local folder = dyn:FindFirstChild(name)
+	if not S.Expansion.IsOpen(session, GameData.ZoneOfBuilding(id)) then
+		-- постройка в заросшей зоне расширения: площадки не видно
+		if folder then
+			folder:Destroy()
+		end
+		lot.Transparency = 1
+		local st0 = station(session, id)
+		local l0 = st0:FindFirstChild("Text", true) :: TextLabel?
+		if l0 then
+			l0.Text = ""
+		end
+		local p0 = st0:FindFirstChild("LotPrompt") :: ProximityPrompt?
+		if p0 then
+			p0.Enabled = false
+		end
+		return
+	end
 	if b and not folder then
 		local f = Instance.new("Folder")
 		f.Name = name
@@ -238,9 +261,12 @@ function ProductionService.RenderBuilding(session: any, id: string)
 	local st = station(session, id)
 	local label = st:FindFirstChild("Text", true) :: TextLabel?
 	local prompt = st:FindFirstChild("LotPrompt") :: ProximityPrompt?
+	if prompt then
+		prompt.Enabled = true
+	end
 	if not b then
 		if label then
-			label.Text = string.format("🔒 %s %s · ур. %d · %d 💰", def.Icon, def.Name, def.Level, def.Cost)
+			label.Text = if session.Data.Level >= def.Level then string.format("🔨 %s %s · %d 💰", def.Icon, def.Name, def.Cost) else string.format("🔒 %s %s · ур. %d · %d 💰", def.Icon, def.Name, def.Level, def.Cost)
 		end
 		if prompt then
 			prompt.ActionText = "Построить"
@@ -304,7 +330,7 @@ function ProductionService.Cleanup(session: any)
 	end
 	for _, id in Config.BuildingOrder do
 		local lot = session.Plot.BuildingLots[id]
-		lot.Transparency = 0.15
+		lot.Transparency = if GameData.ZoneOfBuilding(id) then 1 else 0.15
 		local label = station(session, id):FindFirstChild("Text", true) :: TextLabel?
 		if label then
 			label.Text = ""

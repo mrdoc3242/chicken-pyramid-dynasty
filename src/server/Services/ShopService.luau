@@ -44,6 +44,9 @@ local function applyOwnership(session: any)
 	end
 	S.Farm.RenderAll(session)
 	S.Stall.Setup(session)
+	if S.Vehicles then
+		S.Vehicles.Validate(session)
+	end
 	S.Players.MarkDirty(session)
 end
 
@@ -78,6 +81,9 @@ local productHandlers: { [string]: (session: any) -> () } = {
 	end,
 	Feed_Pack = function(session)
 		local items: { [string]: number } = { ChickenFeed = 10 }
+		if session.Data.Pens.PigPen then
+			items.PigFeed = 10
+		end
 		if session.Data.Pens.CowBarn then
 			items.CowFeed = 10
 		end
@@ -97,6 +103,15 @@ local productHandlers: { [string]: (session: any) -> () } = {
 	Rainbow_Sheep = function(session)
 		S.Animals.AddRare(session, "RainbowSheep")
 	end,
+	Farm_Expansion = function(session)
+		local ok, msg = S.Expansion.Unlock(session, true)
+		if msg then
+			S.Players.Notify(session.Player, msg, if ok then "gold" else "warn")
+		end
+	end,
+	Pet_Egg = function(session)
+		S.Pets.HatchProduct(session)
+	end,
 	Decor_Gazebo = decorProduct("Gazebo"),
 	Decor_Fountain = decorProduct("Fountain"),
 	Decor_Balloon = decorProduct("Balloon"),
@@ -105,7 +120,13 @@ local productHandlers: { [string]: (session: any) -> () } = {
 -- Можно ли сейчас купить продукт (чтобы не продавать то, что выдать нельзя).
 function ShopService.CanBuy(session: any, key: string): (boolean, string?)
 	if key == "Rainbow_Sheep" and not session.Data.Pens.SheepPen then
-		return false, "Сначала постройте овчарню (уровень 7)"
+		return false, "Сначала откройте «Овечий холм» — там живут овечки"
+	end
+	if key == "Pet_Egg" and not S.Pets.HasRoom(session) then
+		return false, "Нет места для питомцев: отпустите кого-нибудь в окне «Питомцы»"
+	end
+	if key == "Farm_Expansion" and not S.Expansion.Next(session) then
+		return false, "Вся земля уже открыта!"
 	end
 	for _, d in Config.Decor do
 		if d.Robux == key and session.Data.Decor[d.Id] then
@@ -152,6 +173,40 @@ local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
+-- Может ли игрок пользоваться панелью отладки (Studio или тестировщик на живом сервере).
+local testerCache: { [Player]: boolean } = {}
+function ShopService.IsTester(player: Player): boolean
+	if RunService:IsStudio() then
+		return Config.Studio.DebugPanel == true
+	end
+	local t = Config.Testers
+	if not t.Enabled then
+		return false
+	end
+	local cached = testerCache[player]
+	if cached ~= nil then
+		return cached
+	end
+	local ok = table.find(t.UserIds, player.UserId) ~= nil
+	if not ok and t.OwnerAndFriends and game.CreatorType == Enum.CreatorType.User and game.CreatorId > 0 then
+		if player.UserId == game.CreatorId then
+			ok = true
+		else
+			local success, friends = pcall(function()
+				return (player :: any):IsFriendsWithAsync(game.CreatorId)
+			end)
+			if not success then
+				success, friends = pcall(function()
+					return (player :: any):IsFriendsWith(game.CreatorId)
+				end)
+			end
+			ok = success and friends == true
+		end
+	end
+	testerCache[player] = ok
+	return ok
+end
+
 function ShopService.Init(services: any)
 	S = services
 	local P = S.Players
@@ -180,12 +235,27 @@ function ShopService.Init(services: any)
 
 	local function studioOnly(fn: (session: any, payload: any) -> ...any): (session: any, payload: any) -> ...any
 		return function(session, payload)
-			if not RunService:IsStudio() or not Config.Studio.DebugPanel then
-				return false, "Только в Studio"
+			if not ShopService.IsTester(session.Player) then
+				return false, "Только для тестировщиков"
 			end
 			return fn(session, payload)
 		end
 	end
+
+	local function markTester(player: Player)
+		task.spawn(function()
+			if ShopService.IsTester(player) then
+				player:SetAttribute("Tester", true)
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(markTester)
+	for _, p in Players:GetPlayers() do
+		markTester(p)
+	end
+	Players.PlayerRemoving:Connect(function(p)
+		testerCache[p] = nil
+	end)
 
 	P.RegisterAction("DebugProduct", studioOnly(function(session, payload): ...any
 		if type(payload) ~= "string" or not productHandlers[payload] then
@@ -217,9 +287,20 @@ function ShopService.Init(services: any)
 		S.Farm.AddItems(session, { Wheat = 10, Corn = 10, ChickenFeed = 5, Egg = 3 }, true)
 		return true, "+5000 монет, +3 удобрения и немного товаров"
 	end))
-	P.RegisterAction("DebugXp", studioOnly(function(session): ...any
-		S.Farm.AddXp(session, GameData.XpToNext(session.Data.Level) - session.Data.Xp)
-		return true, "Новый уровень!"
+	P.RegisterAction("DebugXp", studioOnly(function(session, payload): ...any
+		local count = if type(payload) == "number" then math.clamp(math.floor(payload), 1, 10) else 1
+		for _ = 1, count do
+			if session.Data.Level >= Config.Levels.Max then
+				break
+			end
+			S.Farm.AddXp(session, GameData.XpToNext(session.Data.Level) - session.Data.Xp)
+		end
+		return true, string.format("Уровень %d!", session.Data.Level)
+	end))
+	P.RegisterAction("DebugFast", studioOnly(function(session): ...any
+		session.FastTimers = not session.FastTimers
+		session.Player:SetAttribute("FastTimers", session.FastTimers)
+		return true, if session.FastTimers then "Быстрое время включено: новые таймеры в 10 раз короче" else "Быстрое время выключено"
 	end))
 	P.RegisterAction("DebugFinish", studioOnly(function(session): ...any
 		S.Farm.FinishAll(session)
@@ -248,8 +329,26 @@ function ShopService.Init(services: any)
 		session.Data.Daily.LastDay -= 1
 		session.Data.Quests.Day = -1
 		session.Data.LikesGiven = { Day = 0, Count = 0, Farms = {} }
+		session.Data.HelpsGiven = { Day = 0, Count = 0 }
+		session.Data.Weekly.Week = -1
 		P.MarkDirty(session)
-		return true, "Наступил новый день"
+		return true, "Наступил новый день и новая неделя"
+	end))
+	P.RegisterAction("DebugEventPoints", studioOnly(function(session): ...any
+		S.Events.AddPoints(session, 50)
+		S.Farm.AddItems(session, { Cranberry = 10 }, true)
+		return true, "+50 снежинок и 10 клюквы"
+	end))
+	P.RegisterAction("DebugWeekly", studioOnly(function(session): ...any
+		for _, g in session.Data.Weekly.List do
+			for _, def in Config.Weekly.Pool do
+				if def.Id == g.Id then
+					g.Progress = def.Goal
+				end
+			end
+		end
+		P.MarkDirty(session)
+		return true, "Все цели недели выполнены"
 	end))
 end
 

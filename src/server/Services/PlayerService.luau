@@ -151,7 +151,14 @@ function PlayerService.BuildSnapshot(session: any): any
 		LikesLeft = S.Leaderboard.LikesLeft(session),
 		NextRotAt = F.NextRotAt(session),
 		Owns = session.Owns,
+		Vehicle = session.Vehicle,
 		Rewards = S.Rewards.Snapshot(session),
+		Expansion = S.Expansion.Snapshot(session),
+		Event = S.Events.Snapshot(session),
+		Pets = S.Pets.Snapshot(session),
+		Trade = S.Trade.Snapshot(session),
+		HelpsLeft = S.Social.HelpsLeft(session),
+		Visitors = data.Visitors,
 		MiniGame = S.MiniGame.Snapshot(session),
 		Stats = data.Stats,
 		ServerTime = os.time(),
@@ -255,11 +262,13 @@ local function onPlayerAdded(player: Player)
 	S.Shop.RefreshOwnership(session)
 	session.Loaded = true
 
+	S.Expansion.Setup(session)
 	S.Animals.Setup(session)
 	S.Farm.Setup(session)
 	S.Orders.Setup(session)
 	S.Stall.Setup(session)
 	S.Leaderboard.UpdateStats(session)
+	S.Pets.RenderFollowers(session)
 
 	if player.Character then
 		teleportToPlot(session)
@@ -277,6 +286,8 @@ local function cleanupFarm(session: any)
 	S.Production.Cleanup(session)
 	S.Orders.Cleanup(session)
 	S.Stall.Cleanup(session)
+	S.Expansion.Cleanup(session)
+	S.Pets.Cleanup(session.Player)
 end
 
 -- Сброс фермы (панель отладки в Studio).
@@ -285,6 +296,7 @@ function PlayerService.ResetFarm(session: any)
 	session.Data = S.Data.Default()
 	session.Data.TutorialDone = true
 	session.MiniGameReadyAt = nil
+	S.Expansion.Setup(session)
 	S.Animals.Setup(session)
 	S.Farm.Setup(session)
 	S.Orders.Setup(session)

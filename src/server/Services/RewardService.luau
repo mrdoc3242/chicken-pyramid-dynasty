@@ -1,5 +1,6 @@
 --!strict
--- Ежедневная награда за серию входов и три ежедневных задания на монеты.
+-- Ежедневная награда за серию входов, три ежедневных задания на монеты
+-- и недельные цели (5 больших целей + сундук за все).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -42,6 +43,87 @@ local function ensureQuests(session: any)
 		table.remove(pool, i)
 	end
 	session.Data.Quests = { Day = day, List = list }
+end
+
+-- Неделя начинается в понедельник 00:00 UTC (1 января 1970 — четверг).
+local function thisWeek(): number
+	return (os.time() // 86400 + 3) // 7
+end
+RewardService.Week = thisWeek
+
+local function weeklyDef(id: string): any
+	for _, def in Config.Weekly.Pool do
+		if def.Id == id then
+			return def
+		end
+	end
+	return nil
+end
+
+local function ensureWeekly(session: any)
+	local w = session.Data.Weekly
+	local week = thisWeek()
+	if w.Week == week and #w.List > 0 then
+		return
+	end
+	local rng = Random.new(week * 104729 + session.UserId % 100000)
+	local pool = {}
+	for _, def in Config.Weekly.Pool do
+		table.insert(pool, def.Id)
+	end
+	local list = {}
+	for _ = 1, math.min(Config.Weekly.Count, #pool) do
+		local i = rng:NextInteger(1, #pool)
+		table.insert(list, { Id = pool[i], Progress = 0, Claimed = false })
+		table.remove(pool, i)
+	end
+	session.Data.Weekly = { Week = week, List = list, Chest = false }
+end
+
+function RewardService.ClaimWeekly(session: any, id: any): (boolean, string?)
+	ensureWeekly(session)
+	for _, g in session.Data.Weekly.List do
+		if g.Id == id then
+			local def = weeklyDef(g.Id)
+			if not def then
+				return false, "Неизвестная цель"
+			end
+			if g.Claimed then
+				return false, "Награда уже получена"
+			end
+			if g.Progress < def.Goal then
+				return false, "Цель ещё не выполнена"
+			end
+			g.Claimed = true
+			S.Farm.AddCoins(session, def.Coins, "Цель недели")
+			S.Farm.AddXp(session, def.Xp or 0)
+			S.Players.SaveSoon(session)
+			return true, string.format("Цель недели выполнена! +%d 💰 +%d ⭐", def.Coins, def.Xp or 0)
+		end
+	end
+	return false, "Цель не найдена"
+end
+
+function RewardService.ClaimChest(session: any): (boolean, string?)
+	ensureWeekly(session)
+	local w = session.Data.Weekly
+	if w.Chest then
+		return false, "Сундук этой недели уже открыт"
+	end
+	for _, g in w.List do
+		if not g.Claimed then
+			return false, "Сначала заберите награды всех целей недели"
+		end
+	end
+	w.Chest = true
+	local c = Config.Weekly.Chest
+	S.Farm.AddCoins(session, c.Coins, "Сундук недели")
+	session.Data.Fertilizer += c.Fertilizer or 0
+	S.Farm.AddXp(session, c.Xp or 0)
+	S.Players.Fx(session.Player, "Chest", { Coins = c.Coins, Fertilizer = c.Fertilizer, Xp = c.Xp })
+	S.Players.SaveSoon(session)
+	S.Players.MarkDirty(session)
+	return true, string.format("🎁 Сундук недели: +%d 💰, 🌱 ×%d, +%d ⭐", c.Coins, c.Fertilizer or 0, c.Xp or 0)
 end
 
 -- Номер дня серии, который игрок получит сегодня (1..7), и можно ли забрать.
@@ -100,6 +182,18 @@ function RewardService.Track(session: any, id: string, amount: number)
 			S.Players.MarkDirty(session)
 		end
 	end
+	ensureWeekly(session)
+	for _, g in session.Data.Weekly.List do
+		if g.Id == id and not g.Claimed then
+			local def = weeklyDef(id)
+			local before = g.Progress
+			g.Progress = math.min(g.Progress + amount, def and def.Goal or g.Progress + amount)
+			if def and before < def.Goal and g.Progress >= def.Goal then
+				S.Players.Notify(session.Player, "📅 Цель недели выполнена: «" .. def.Title .. "». Заберите награду в окне «События».", "gold")
+			end
+			S.Players.MarkDirty(session)
+		end
+	end
 end
 
 function RewardService.ClaimQuest(session: any, id: any): (boolean, string?)
@@ -135,7 +229,21 @@ function RewardService.Snapshot(session: any): any
 			table.insert(quests, { Id = q.Id, Title = def.Title, Goal = def.Goal, Coins = def.Coins, Progress = q.Progress, Claimed = q.Claimed })
 		end
 	end
+	ensureWeekly(session)
+	local weekly = {}
+	local allClaimed = true
+	for _, g in session.Data.Weekly.List do
+		local def = weeklyDef(g.Id)
+		if def then
+			table.insert(weekly, { Id = g.Id, Title = def.Title, Goal = def.Goal, Coins = def.Coins, Xp = def.Xp or 0, Progress = g.Progress, Claimed = g.Claimed })
+			allClaimed = allClaimed and g.Claimed
+		end
+	end
 	return {
+		Weekly = weekly,
+		WeeklyChest = session.Data.Weekly.Chest == true,
+		WeeklyChestReady = allClaimed and not session.Data.Weekly.Chest,
+		NextWeekAt = ((thisWeek() + 1) * 7 - 3) * 86400,
 		DailyIndex = index,
 		DailyCanClaim = canClaim,
 		Streak = session.Data.Daily.Streak,
@@ -152,6 +260,12 @@ function RewardService.Init(services: any)
 	end)
 	P.RegisterAction("ClaimQuest", function(session, payload): ...any
 		return RewardService.ClaimQuest(session, payload)
+	end)
+	P.RegisterAction("ClaimWeekly", function(session, payload): ...any
+		return RewardService.ClaimWeekly(session, payload)
+	end)
+	P.RegisterAction("ClaimChest", function(session): ...any
+		return RewardService.ClaimChest(session)
 	end)
 end
 

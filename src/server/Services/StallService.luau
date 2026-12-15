@@ -202,6 +202,25 @@ end
 -- ---------------------------------------------------------------------
 -- Галерея расписных яиц
 -- ---------------------------------------------------------------------
+local EGG_COLORS = {
+	Color3.fromRGB(255, 214, 224),
+	Color3.fromRGB(206, 232, 255),
+	Color3.fromRGB(214, 244, 204),
+	Color3.fromRGB(255, 238, 186),
+	Color3.fromRGB(232, 214, 255),
+	Color3.fromRGB(255, 222, 196),
+	Color3.fromRGB(200, 240, 236),
+	Color3.fromRGB(250, 244, 228),
+}
+
+local function galleryBase(plot: any): BasePart?
+	local stand = plot.Model:FindFirstChild("GalleryStand")
+	return stand and stand:FindFirstChild("GalleryBase") :: BasePart?
+end
+
+-- Стенд у входа: на полочках стоят яйца по числу расписанных. Сами рисунки видит только автор:
+-- его клиент накладывает пиксели рисунка на эти яйца (client/EggGallery.luau),
+-- остальные видят просто пастельные яйца — свободное рисование не показывается другим игрокам.
 function StallService.RenderGallery(session: any)
 	local plot = session.Plot
 	if not plot then
@@ -212,33 +231,39 @@ function StallService.RenderGallery(session: any)
 	if old then
 		old:Destroy()
 	end
-	local gui = make("SurfaceGui", { Name = "Art", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud, PixelsPerStud = 20, LightInfluence = 0 }, nil)
-	local bg = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(250, 240, 220) }, gui)
-	make("TextLabel", { Size = UDim2.fromScale(1, 0.14), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextScaled = true, TextColor3 = Color3.fromRGB(110, 60, 30), Text = "🎨 Галерея яиц " .. session.Player.DisplayName }, bg)
-	local grid = make("Frame", { Size = UDim2.fromScale(0.96, 0.82), Position = UDim2.fromScale(0.02, 0.16), BackgroundTransparency = 1 }, bg)
-	make("UIGridLayout", { CellSize = UDim2.fromScale(0.23, 0.46), CellPadding = UDim2.fromScale(0.02, 0.04), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, grid)
-	local W, H = Config.Egg.DrawWidth, Config.Egg.DrawHeight
-	for i = 1, Config.Egg.MaxPainted do
-		local cell = make("Frame", { BackgroundTransparency = 1, LayoutOrder = i }, grid)
-		local egg = make("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(250, 244, 228), BackgroundTransparency = 0 }, cell)
-		make("UIAspectRatioConstraint", { AspectRatio = W / H }, egg)
-		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, egg)
-		make("UIStroke", { Color = Color3.fromRGB(180, 150, 110), Thickness = 2 }, egg)
-		local p = session.Data.Painted[i]
-		if p and GameData.IsValidDrawing(p.Drawing) then
-			for y = 0, H - 1 do
-				for x = 0, W - 1 do
-					local d = string.byte(p.Drawing, y * W + x + 1) - 48
-					if d > 0 then
-						make("Frame", { BorderSizePixel = 0, BackgroundColor3 = Config.Egg.Palette[d], Size = UDim2.fromScale(1 / W + 0.003, 1 / H + 0.003), Position = UDim2.fromScale(x / W, y / H) }, egg)
-					end
-				end
-			end
-		else
-			egg.BackgroundTransparency = 0.6
-		end
+	local base = galleryBase(plot)
+	local eggs = base and base.Parent and base.Parent:FindFirstChild("Eggs")
+	if eggs then
+		eggs:Destroy()
 	end
-	gui.Parent = gallery
+	local public = make("SurfaceGui", { Name = "Art", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud, PixelsPerStud = 30, LightInfluence = 0 }, nil)
+	local pbg = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(250, 240, 220) }, public)
+	make("TextLabel", { Size = UDim2.fromScale(0.94, 0.62), Position = UDim2.fromScale(0.03, 0.04), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextScaled = true, TextColor3 = Color3.fromRGB(110, 60, 30), Text = "🎨 Галерея яиц " .. session.Player.DisplayName }, pbg)
+	make("TextLabel", { Size = UDim2.fromScale(0.94, 0.28), Position = UDim2.fromScale(0.03, 0.68), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextScaled = true, TextColor3 = Color3.fromRGB(150, 100, 60), Text = "Рисунки на яйцах видит только хозяин фермы" }, pbg)
+	public.Parent = gallery
+	if not base then
+		return
+	end
+	local folder = make("Folder", { Name = "Eggs" }, nil)
+	for i, _ in session.Data.Painted do
+		local slot = base:FindFirstChild("Slot" .. i) :: Attachment?
+		if not slot or i > Config.Egg.MaxPainted then
+			continue
+		end
+		local egg = make("Part", {
+			Name = "Egg_" .. i,
+			Size = Vector3.new(2.2, 2.8, 1.8),
+			CFrame = slot.WorldCFrame,
+			Color = EGG_COLORS[(i - 1) % #EGG_COLORS + 1],
+			Material = Enum.Material.SmoothPlastic,
+			Anchored = true,
+			CanCollide = false,
+			CanQuery = false,
+		}, folder)
+		egg:SetAttribute("Slot", i)
+		make("SpecialMesh", { MeshType = Enum.MeshType.Sphere }, egg)
+	end
+	folder.Parent = base.Parent
 end
 
 function StallService.Paint(session: any, drawing: any): (boolean, string?)
@@ -261,7 +286,7 @@ function StallService.Paint(session: any, drawing: any): (boolean, string?)
 	StallService.RenderGallery(session)
 	S.Players.Fx(session.Player, "Painted")
 	S.Players.SaveSoon(session)
-	return true, "Расписное яйцо теперь в галерее на вашей ферме!"
+	return true, "Расписное яйцо теперь на стенде у входа на ферму!"
 end
 
 function StallService.RemovePainted(session: any, id: any): (boolean, string?)
@@ -297,6 +322,11 @@ function StallService.Cleanup(session: any)
 	local art = plot.Gallery:FindFirstChild("Art")
 	if art then
 		art:Destroy()
+	end
+	local base = galleryBase(plot)
+	local eggs = base and base.Parent and base.Parent:FindFirstChild("Eggs")
+	if eggs then
+		eggs:Destroy()
 	end
 	for _, d in plot.Stall:GetDescendants() do
 		if d:IsA("TextLabel") and d.Name == "OwnerName" then

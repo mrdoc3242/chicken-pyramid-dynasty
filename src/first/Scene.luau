@@ -4,6 +4,7 @@
 -- Всё собрано из простых деталей, без загружаемых картинок и моделей.
 
 local RunService = game:GetService("RunService")
+local BrickModels = require(script.Parent:WaitForChild("BrickModels"))
 
 local Scene = {}
 
@@ -38,54 +39,39 @@ local function cylY(parent: Instance, cf: CFrame, height: number, diameter: numb
 	return part(parent, { Shape = Enum.PartType.Cylinder, CFrame = cf * CFrame.Angles(0, 0, math.rad(90)), Size = Vector3.new(height, diameter, diameter), Color = color })
 end
 
--- Курочка. Смотрит вдоль -Z. hat = соломенная шляпка с цветком (Клуша).
+-- Курочка из кубиков, как в игре (BrickModels). Смотрит вдоль -Z. hat = соломенная шляпка с цветком (Клуша).
 function Scene.Hen(parent: Instance, cf: CFrame, scale: number, hat: boolean?, color: Color3?): Model
 	local m = Instance.new("Model")
 	m.Name = "Hen"
-	local k = scale
-	local body = color or Color3.fromRGB(252, 250, 244)
-	local root = ball(m, cf * CFrame.new(0, 1.2 * k, 0), Vector3.new(1.9, 1.7, 2.2) * k, body)
-	m.PrimaryPart = root
-	-- хвост
-	ball(m, cf * CFrame.new(0, 1.75 * k, 0.95 * k) * CFrame.Angles(-0.5, 0, 0), Vector3.new(1, 1.1, 0.7) * k, body)
-	-- крылья
-	for _, s in { -1, 1 } do
-		ball(m, cf * CFrame.new(s * 0.9 * k, 1.25 * k, 0.1 * k) * CFrame.Angles(0, 0, s * 0.25), Vector3.new(0.35, 1.05, 1.4) * k, body:Lerp(Color3.fromRGB(230, 220, 200), 0.6))
-	end
-	-- голова
-	local head = cf * CFrame.new(0, 2.45 * k, -0.75 * k)
-	ball(m, head, Vector3.new(1.15, 1.2, 1.15) * k, body)
-	-- гребешок
-	for i = -1, 1 do
-		ball(m, head * CFrame.new(0, 0.62 * k, i * 0.22 * k), Vector3.new(0.18, 0.42, 0.3) * k, Color3.fromRGB(232, 52, 52))
-	end
-	-- клюв и бородка
-	ball(m, head * CFrame.new(0, -0.06 * k, -0.62 * k), Vector3.new(0.34, 0.24, 0.42) * k, Color3.fromRGB(255, 170, 40))
-	ball(m, head * CFrame.new(0, -0.38 * k, -0.52 * k), Vector3.new(0.22, 0.34, 0.2) * k, Color3.fromRGB(232, 52, 52))
-	-- глаза с бликом и румянец
-	for _, s in { -1, 1 } do
-		ball(m, head * CFrame.new(s * 0.27 * k, 0.15 * k, -0.5 * k), Vector3.new(0.24, 0.32, 0.18) * k, Color3.fromRGB(30, 26, 30))
-		ball(m, head * CFrame.new(s * 0.25 * k, 0.24 * k, -0.585 * k), Vector3.new(0.09, 0.09, 0.05) * k, Color3.new(1, 1, 1))
-		ball(m, head * CFrame.new(s * 0.42 * k, -0.12 * k, -0.4 * k), Vector3.new(0.1, 0.16, 0.22) * k, Color3.fromRGB(255, 160, 170))
-	end
-	-- лапки
-	for _, s in { -1, 1 } do
-		cylY(m, cf * CFrame.new(s * 0.38 * k, 0.2 * k, 0), 0.5 * k, 0.16 * k, Color3.fromRGB(255, 170, 40))
-		part(m, { CFrame = cf * CFrame.new(s * 0.38 * k, 0.04 * k, -0.15 * k), Size = Vector3.new(0.4, 0.08, 0.5) * k, Color = Color3.fromRGB(255, 170, 40) })
-	end
+	local bricks, colors, unit = BrickModels.Chicken("Hen", color or Color3.fromRGB(245, 242, 234))
 	if hat then
-		local hatCF = head * CFrame.new(0, 0.68 * k, 0.05 * k) * CFrame.Angles(math.rad(-8), 0, math.rad(6))
-		cylY(m, hatCF, 0.1 * k, 2.1 * k, Color3.fromRGB(238, 204, 110))
-		cylY(m, hatCF * CFrame.new(0, 0.28 * k, 0), 0.5 * k, 1.05 * k, Color3.fromRGB(238, 204, 110))
-		cylY(m, hatCF * CFrame.new(0, 0.1 * k, 0), 0.16 * k, 1.1 * k, Color3.fromRGB(226, 80, 100))
-		ball(m, hatCF * CFrame.new(0.5 * k, 0.2 * k, -0.2 * k), Vector3.new(0.34, 0.34, 0.34) * k, Color3.fromRGB(255, 220, 70))
-		for i = 0, 4 do
-			local a = i / 5 * math.pi * 2
-			ball(m, hatCF * CFrame.new(0.5 * k + math.cos(a) * 0.22 * k, 0.2 * k, -0.2 * k + math.sin(a) * 0.22 * k), Vector3.new(0.22, 0.2, 0.22) * k, Color3.fromRGB(255, 255, 255))
+		colors.straw = Color3.fromRGB(238, 204, 110)
+		colors.band = Color3.fromRGB(226, 80, 100)
+		colors.petal = Color3.fromRGB(255, 255, 255)
+		colors.middle = Color3.fromRGB(255, 220, 70)
+		local extra: { BrickModels.Brick } = {
+			{ "HatBrim", "straw", 0, 8.1, -1.6, 4, 0.4, 4 },
+			{ "HatCrown", "straw", 0, 8.95, -1.6, 2.4, 1.3, 2.4, "s" },
+			{ "HatBand", "band", 0, 8.55, -1.6, 2.5, 0.45, 2.5 },
+			{ "Flower", "petal", 1.35, 8.6, -2.95, 0.9, 0.9, 0.2 },
+			{ "FlowerMid", "middle", 1.35, 8.6, -3.1, 0.4, 0.4, 0.12 },
+		}
+		for _, b in extra do
+			table.insert(bricks, b)
 		end
 	end
+	BrickModels.Build(m, bricks, { Root = cf, Unit = unit * scale, Colors = colors })
 	m.Parent = parent
 	return m
+end
+
+-- Поросёнок из кубиков для картинки фермы.
+local function pig(parent: Instance, cf: CFrame, scale: number)
+	local m = Instance.new("Model")
+	m.Name = "Pig"
+	local bricks, colors, unit = BrickModels.Pig()
+	BrickModels.Build(m, bricks, { Root = cf, Unit = unit * scale, Colors = colors })
+	m.Parent = parent
 end
 
 local function tree(parent: Instance, pos: Vector3, h: number, color: Color3)
@@ -135,6 +121,7 @@ function Scene.Farm(parent: Instance): (Model, CFrame)
 	-- курочки и яйца
 	Scene.Hen(m, CFrame.new(-1.2, 0, -3.5) * CFrame.Angles(0, math.rad(25), 0), 1.05, false)
 	Scene.Hen(m, CFrame.new(2.2, 0, -2.2) * CFrame.Angles(0, math.rad(-30), 0), 0.75, false, Color3.fromRGB(196, 120, 60))
+	pig(m, CFrame.new(-4.2, 0, -1.2) * CFrame.Angles(0, math.rad(40), 0), 0.75)
 	for i, c in { Color3.fromRGB(255, 250, 238), Color3.fromRGB(150, 210, 255), Color3.fromRGB(255, 190, 210) } do
 		ball(m, CFrame.new(-3.4 + i * 0.6, 0.35, -5.2), Vector3.new(0.55, 0.7, 0.55), c)
 	end
@@ -191,7 +178,7 @@ function Scene.MountTutor(viewport: ViewportFrame): () -> ()
 	local hen = Scene.Hen(world, CFrame.Angles(0, math.pi, 0), 1, true, Color3.fromRGB(255, 252, 245))
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
-	camera.CFrame = CFrame.lookAt(Vector3.new(0.6, 2.9, 7.6), Vector3.new(0, 2.15, 0))
+	camera.CFrame = CFrame.lookAt(Vector3.new(0.6, 3.2, 8), Vector3.new(0, 2.45, 0))
 	camera.Parent = viewport
 	viewport.CurrentCamera = camera
 	viewport.LightDirection = Vector3.new(-0.5, -1, -0.6)
