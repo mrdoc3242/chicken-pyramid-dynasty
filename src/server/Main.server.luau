@@ -1,5 +1,5 @@
 --!strict
--- Hen Haven: Ферма — серверная точка входа.
+-- Build your Farm — серверная точка входа.
 
 local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

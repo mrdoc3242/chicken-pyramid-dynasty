@@ -1306,7 +1306,7 @@ local function renderSocial()
 				end
 			end
 			if shown == 0 then
-				hint(scroll, "Сейчас никто из друзей не играет в Hen Haven. Позовите их кнопкой 💌 «Друзья» в меню!", nextOrder(), 48)
+				hint(scroll, "Сейчас никто из друзей не играет в Build your Farm. Позовите их кнопкой 💌 «Друзья» в меню!", nextOrder(), 48)
 			end
 			hint(scroll, "«К другу» переносит вас на сервер, где играет друг: там можно прийти к нему на ферму, помочь с заказами и поставить ❤.", nextOrder(), 48)
 		elseif socialTab == "Guests" then

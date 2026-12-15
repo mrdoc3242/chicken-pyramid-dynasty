@@ -1,5 +1,5 @@
 --!strict
--- Загрузочный экран Hen Haven и приветственное окно «Играть!».
+-- Загрузочный экран Build your Farm и приветственное окно «Играть!».
 -- Скрипт лежит в ReplicatedFirst, поэтому показывается раньше всего остального.
 -- Когда игра загрузилась и клиент получил данные фермы, экран плавно уходит,
 -- а поверх размытого мира появляется карточка приветствия. После «Играть!»
@@ -161,7 +161,7 @@ local logo = new("TextLabel", {
 	Size = UDim2.fromOffset(700, 104),
 	BackgroundTransparency = 1,
 	Font = LOGO,
-	Text = "HEN HAVEN",
+	Text = "BUILD YOUR FARM",
 	TextScaled = true,
 	TextColor3 = Color3.fromRGB(255, 214, 70),
 	Rotation = -2,
@@ -311,7 +311,7 @@ local title = new("TextLabel", {
 	Size = UDim2.new(1, -40, 0, 84),
 	BackgroundTransparency = 1,
 	Font = LOGO,
-	Text = "HEN HAVEN",
+	Text = "BUILD YOUR FARM",
 	TextScaled = true,
 	TextColor3 = Color3.fromRGB(255, 196, 50),
 	ZIndex = 12,
