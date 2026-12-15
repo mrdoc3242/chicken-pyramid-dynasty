@@ -27,6 +27,7 @@ local S: any = {
 	Social = require(ServicesFolder.SocialService),
 	Pets = require(ServicesFolder.PetService),
 	Trade = require(ServicesFolder.TradeService),
+	Vehicles = require(ServicesFolder.VehicleService),
 }
 
 -- 1. Карта (генерируется, если её нет в Workspace).
@@ -52,6 +53,7 @@ S.Events.Init(S)
 S.Social.Init(S)
 S.Pets.Init(S)
 S.Trade.Init(S)
+S.Vehicles.Init(S)
 
 -- 3. Циклы и обработчики.
 S.Farm.Start()

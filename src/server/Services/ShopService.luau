@@ -44,6 +44,9 @@ local function applyOwnership(session: any)
 	end
 	S.Farm.RenderAll(session)
 	S.Stall.Setup(session)
+	if S.Vehicles then
+		S.Vehicles.Validate(session)
+	end
 	S.Players.MarkDirty(session)
 end
 

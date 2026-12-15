@@ -95,6 +95,111 @@ end
 
 local rng = Random.new()
 
+local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+
+local function fxPart(parent: Instance, size: Vector3, cf: CFrame, color: Color3, shape: Enum.PartType?): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = Enum.Material.SmoothPlastic
+	if shape then
+		p.Shape = shape
+	end
+	p.Parent = parent
+	return p
+end
+
+-- Миска с кормом перед мордой и зёрнышки, которые сыплются в неё.
+local function eatEffect(model: Model, duration: number)
+	local root = model.PrimaryPart
+	if not root then
+		return
+	end
+	local ext = model:GetExtentsSize()
+	local pivot = model:GetPivot()
+	local front = pivot * CFrame.new(0, 0, -(ext.Z / 2 + 0.4))
+	local folder = Instance.new("Folder")
+	folder.Name = "EatFx"
+	local bowlR = math.clamp(ext.X * 0.35, 0.8, 1.6)
+	fxPart(folder, Vector3.new(0.5, bowlR * 2, bowlR * 2), front * CFrame.new(0, 0.25, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(150, 96, 56), Enum.PartType.Cylinder)
+	local grain = fxPart(folder, Vector3.new(0.08, bowlR * 1.7, bowlR * 1.7), front * CFrame.new(0, 0.52, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(240, 200, 90), Enum.PartType.Cylinder)
+	grain.Material = Enum.Material.Sand
+	local att = Instance.new("Attachment")
+	att.Position = Vector3.new(0, 0, 0)
+	att.Parent = grain
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = SPARK
+	pe.Color = ColorSequence.new(Color3.fromRGB(250, 210, 90))
+	pe.Size = NumberSequence.new(0.25)
+	pe.Lifetime = NumberRange.new(0.5, 0.9)
+	pe.Speed = NumberRange.new(2, 4)
+	pe.SpreadAngle = Vector2.new(40, 40)
+	pe.Acceleration = Vector3.new(0, -12, 0)
+	pe.Rate = 18
+	pe.EmissionDirection = Enum.NormalId.Top
+	pe.Parent = att
+	folder.Parent = Workspace
+	task.delay(duration * 0.4, function()
+		pe.Enabled = false
+	end)
+	task.delay(duration, function()
+		-- корм съеден: миска пустеет и исчезает
+		grain:Destroy()
+		task.wait(0.6)
+		folder:Destroy()
+	end)
+end
+
+-- Пена и брызги воды при мытье.
+local function washEffect(model: Model, duration: number)
+	local root = model.PrimaryPart
+	if not root then
+		return
+	end
+	local att = Instance.new("Attachment")
+	att.Name = "WashFx"
+	att.Parent = root
+	local bubbles = Instance.new("ParticleEmitter")
+	bubbles.Texture = SPARK
+	bubbles.Color = ColorSequence.new(Color3.fromRGB(235, 245, 255), Color3.fromRGB(160, 210, 255))
+	bubbles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0.7) })
+	bubbles.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+	bubbles.Lifetime = NumberRange.new(0.8, 1.4)
+	bubbles.Speed = NumberRange.new(1, 2.5)
+	bubbles.SpreadAngle = Vector2.new(180, 180)
+	bubbles.Acceleration = Vector3.new(0, 2, 0)
+	bubbles.Rate = 30
+	bubbles.LightEmission = 0.3
+	bubbles.Parent = att
+	local drops = Instance.new("ParticleEmitter")
+	drops.Texture = SPARK
+	drops.Color = ColorSequence.new(Color3.fromRGB(90, 170, 255))
+	drops.Size = NumberSequence.new(0.2)
+	drops.Lifetime = NumberRange.new(0.5, 0.8)
+	drops.Speed = NumberRange.new(4, 7)
+	drops.SpreadAngle = Vector2.new(60, 60)
+	drops.Acceleration = Vector3.new(0, -25, 0)
+	drops.EmissionDirection = Enum.NormalId.Top
+	drops.Rate = 25
+	drops.Parent = att
+	task.delay(duration, function()
+		bubbles.Enabled = false
+		drops.Enabled = false
+		task.wait(1.5)
+		att:Destroy()
+	end)
+end
+
+local function untilOf(model: Model, kind: string): number
+	local v = model:GetAttribute(kind .. "Until")
+	return if type(v) == "number" then v else 0
+end
+
 local function track(model: Instance)
 	if not model:IsA("Model") or animals[model] then
 		return
@@ -114,6 +219,18 @@ local function track(model: Instance)
 		Seed = rng:NextNumber(0, 100),
 		Conns = {},
 	}
+	for _, kind in { "Eat", "Wash" } do
+		table.insert(a.Conns, model:GetAttributeChangedSignal(kind .. "Until"):Connect(function()
+			local left = untilOf(model, kind) - Workspace:GetServerTimeNow()
+			if left > 0 then
+				if kind == "Eat" then
+					eatEffect(model, left)
+				else
+					washEffect(model, left)
+				end
+			end
+		end))
+	end
 	table.insert(a.Conns, model.DescendantAdded:Connect(function(d)
 		if d:IsA("BasePart") then
 			a.Dirty = true
@@ -154,6 +271,14 @@ local function stepAnimal(a: Animal, dt: number, t: number, camPos: Vector3)
 	end
 	local box = model:GetAttribute("WanderBox")
 	local moving = false
+	local serverNow = Workspace:GetServerTimeNow()
+	local eating = untilOf(model, "Eat") > serverNow
+	local washing = untilOf(model, "Wash") > serverNow
+	if eating or washing then
+		-- во время еды и мытья стоим на месте
+		a.Pause = math.max(a.Pause, 0.8)
+		box = nil
+	end
 	if typeof(box) == "Vector3" then
 		if a.Pause > 0 then
 			a.Pause -= dt
@@ -189,7 +314,19 @@ local function stepAnimal(a: Animal, dt: number, t: number, camPos: Vector3)
 	local idleBob = math.abs(math.sin(t * 2.2 + p)) * 0.06 * (1 - a.Walk)
 	local peck = (math.max(0, math.sin(t * 0.9 + p * 3)) ^ 8) * 0.25 * (1 - a.Walk)
 	local look = math.sin(t * 0.6 + p) * 0.15 * (1 - a.Walk)
-	local base = home * CFrame.new(a.Off) * CFrame.Angles(0, a.Yaw + look, 0) * CFrame.new(0, walkBob + idleBob, 0) * CFrame.Angles(peck, 0, 0)
+	local roll = 0
+	local hop = 0
+	if eating then
+		-- клюёт / жуёт: голова то вниз, то вверх
+		peck = (math.sin(t * 9 + p) + 1) / 2 * 0.3
+		look = 0
+	elseif washing then
+		-- отряхивается от воды
+		roll = math.sin(t * 24 + p) * 0.09
+		hop = math.abs(math.sin(t * 6 + p)) * 0.12
+		peck = 0
+	end
+	local base = home * CFrame.new(a.Off) * CFrame.Angles(0, a.Yaw + look, 0) * CFrame.new(0, walkBob + idleBob + hop, 0) * CFrame.Angles(peck, 0, roll)
 
 	local cfs = table.create(#a.Parts) :: { CFrame }
 	for i, r in a.Rel do
@@ -272,6 +409,86 @@ local function stepPet(model: Model, dt: number, t: number, camPos: Vector3)
 	end
 end
 
+-- ---------------------------------------------------------------------
+-- Свои питомцы гуляют рядом: клиент хозяина (он же владелец физики питомцев)
+-- переставляет точку, к которой тянется питомец. Отходим от игрока не дальше 7 стадов,
+-- а если игрок ушёл далеко — догоняем.
+
+type Roam = { Target: Vector3, NextPick: number, Facing: CFrame }
+local roams: { [Attachment]: Roam } = {}
+local localPlayer = game:GetService("Players").LocalPlayer
+
+local function pickNear(center: Vector3, minR: number, maxR: number): Vector3
+	local a = rng:NextNumber(0, math.pi * 2)
+	local r = rng:NextNumber(minR, maxR)
+	return center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+end
+
+local function stepOwnPets(now: number)
+	local character = localPlayer.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return
+	end
+	local folder = Workspace:FindFirstChild("FarmPets")
+	local holder = folder and folder:FindFirstChild("Pets_" .. localPlayer.UserId)
+	local center = Vector3.new(hrp.Position.X, 0, hrp.Position.Z)
+	local moving = Vector3.new(hrp.AssemblyLinearVelocity.X, 0, hrp.AssemblyLinearVelocity.Z).Magnitude > 2
+	for _, a1 in hrp:GetChildren() do
+		if a1:IsA("Attachment") and string.sub(a1.Name, 1, 7) == "PetSlot" then
+			local baseY = a1:GetAttribute("BaseY")
+			if type(baseY) ~= "number" or not holder then
+				continue
+			end
+			local r = roams[a1]
+			if not r then
+				r = { Target = pickNear(center, 3, 6), NextPick = now + rng:NextNumber(1, 3), Facing = CFrame.new() }
+				roams[a1] = r
+			end
+			local dist = (Vector3.new(r.Target.X, 0, r.Target.Z) - center).Magnitude
+			if dist > 8 or (moving and dist > 5.5) then
+				-- хозяин ушёл: бежим за ним, держась немного позади и сбоку
+				local back = -Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
+				local side = Vector3.new(hrp.CFrame.RightVector.X, 0, hrp.CFrame.RightVector.Z) * rng:NextNumber(-3, 3)
+				r.Target = center + back * rng:NextNumber(2.5, 4.5) + side
+				r.NextPick = now + rng:NextNumber(1.5, 3)
+			elseif now > r.NextPick then
+				-- хозяин стоит: питомец бродит вокруг, иногда присаживается
+				r.Target = pickNear(center, 2.5, 6.5)
+				r.NextPick = now + rng:NextNumber(2, 5)
+			end
+			local worldY = hrp.Position.Y + (baseY :: number)
+			local goal = Vector3.new(r.Target.X, worldY, r.Target.Z)
+			-- смотрим туда, куда идём; на месте — на хозяина
+			local petModel: Model? = nil
+			for _, m in holder:GetChildren() do
+				local root = m:IsA("Model") and m.PrimaryPart
+				local a0 = root and root:FindFirstChildOfClass("AlignPosition")
+				if a0 and (a0 :: AlignPosition).Attachment1 == a1 then
+					petModel = m :: Model
+					break
+				end
+			end
+			local petPos = if petModel and petModel.PrimaryPart then petModel.PrimaryPart.Position else goal
+			local dir = Vector3.new(goal.X - petPos.X, 0, goal.Z - petPos.Z)
+			if dir.Magnitude > 0.6 then
+				r.Facing = CFrame.lookAt(Vector3.zero, dir.Unit)
+			elseif dir.Magnitude <= 0.6 then
+				local toOwner = Vector3.new(center.X - petPos.X, 0, center.Z - petPos.Z)
+				if toOwner.Magnitude > 0.5 then
+					r.Facing = CFrame.lookAt(Vector3.zero, toOwner.Unit)
+				end
+			end
+			a1.WorldCFrame = CFrame.new(goal) * r.Facing
+		end
+	end
+	for att in roams do
+		if not att.Parent then
+			roams[att] = nil
+		end
+	end
+end
+
 function Creatures.Init()
 	for _, m in CollectionService:GetTagged("CP_Chicken") do
 		track(m)
@@ -301,6 +518,7 @@ function Creatures.Init()
 				end
 			end
 		end
+		stepOwnPets(now)
 		for m in petStates do
 			if not m.Parent then
 				petStates[m] = nil

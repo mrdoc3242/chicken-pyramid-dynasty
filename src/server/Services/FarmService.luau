@@ -471,7 +471,8 @@ function FarmService.Harvest(session: any, index: number): (boolean, string?)
 	session.Data.Stats.Harvests += 1
 	FarmService.AddXp(session, GameData.Item(cropId).Xp * amount)
 	S.Rewards.Track(session, "Harvest", amount)
-	S.Players.Fx(session.Player, "Harvest", { Item = cropId, Count = amount, Index = index })
+	local fieldPart = session.Plot and session.Plot.Fields[index]
+	S.Players.Fx(session.Player, "Harvest", { Item = cropId, Count = amount, Index = index, Pos = fieldPart and fieldPart.Position })
 	FarmService.RenderField(session, index)
 	return true, string.format("+%s", GameData.ItemLabel(cropId, amount))
 end
@@ -917,7 +918,45 @@ function FarmService.Init(services: any)
 	end)
 end
 
+-- Сбор урожая пробежкой: если хозяин фермы пробегает по созревшей грядке, урожай собирается сам.
+local function runHarvest(session: any)
+	local plot = session.Plot
+	local character = session.Player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not plot or not hrp then
+		return
+	end
+	if (session.RunHarvestBlockedUntil or 0) > os.clock() then
+		return
+	end
+	local reach: number = session.HarvestReach or 4.6 -- трактор собирает шире
+	for i, field in plot.Fields do
+		local rel = field.CFrame:PointToObjectSpace(hrp.Position)
+		if math.abs(rel.X) < reach and math.abs(rel.Z) < reach and rel.Y > -1 and rel.Y < 7 then
+			if FarmService.FieldState(session, i) == "Ripe" then
+				local ok = FarmService.Harvest(session, i)
+				if not ok then
+					-- амбар полон: не спамим сообщением, пробуем снова через несколько секунд
+					session.RunHarvestBlockedUntil = os.clock() + 4
+					return
+				end
+			end
+		end
+	end
+end
+
 function FarmService.Start()
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			for _, session in S.Players.All() do
+				local ok, err = pcall(runHarvest, session)
+				if not ok then
+					warn("[HenHaven] runHarvest:", err)
+				end
+			end
+		end
+	end)
 	task.spawn(function()
 		local t = 0
 		while true do

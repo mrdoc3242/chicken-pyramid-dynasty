@@ -151,6 +151,7 @@ function PlayerService.BuildSnapshot(session: any): any
 		LikesLeft = S.Leaderboard.LikesLeft(session),
 		NextRotAt = F.NextRotAt(session),
 		Owns = session.Owns,
+		Vehicle = session.Vehicle,
 		Rewards = S.Rewards.Snapshot(session),
 		Expansion = S.Expansion.Snapshot(session),
 		Event = S.Events.Snapshot(session),

@@ -170,7 +170,7 @@ local function renderDraw()
 	local W, H = Config.Egg.DrawWidth, Config.Egg.DrawHeight
 	local cell = 30
 	Theme.Label({
-		Text = "Распишите яйцо: зажмите кнопку мыши (или палец) и ведите по клеткам. Готовое яйцо появится в галерее на вашей ферме. Рисунки видите только вы.",
+		Text = "Распишите яйцо: зажмите кнопку мыши (или палец) и ведите по клеткам. Готовое яйцо встанет на стенд у входа на ферму. Рисунки на яйцах видите только вы.",
 		TextColor3 = C.Muted,
 		Size = UDim2.new(1, -8, 0, 40),
 		Position = UDim2.fromOffset(4, 0),
@@ -1155,6 +1155,54 @@ local function renderShop()
 end
 
 -- =====================================================================
+-- ТРАНСПОРТ
+-- =====================================================================
+local function renderTransport()
+	local w = windows.Transport
+	local state = App.State
+	if not state then
+		return
+	end
+	local scroll, nextOrder = newScroll(w)
+	section(scroll, "🚜", "Ваш транспорт", nextOrder())
+	for _, v in Config.Vehicles do
+		local id = state.GamePasses[v.Pass] or 0
+		local owned = state.Owns[v.Pass] == true
+		local riding = state.Vehicle == v.Id
+		local c = card(scroll, 76, nextOrder(), if riding then C.Green else nil)
+		Theme.IconBadge(c, v.Icon, 50, if owned then C.Green else C.Gold, { Position = UDim2.fromOffset(12, 13), ZIndex = 22 })
+		Theme.Label({ Text = "<b>" .. v.Title .. "</b>", TextColor3 = C.Gold, Size = UDim2.new(1, -270, 0, 24), Position = UDim2.fromOffset(74, 10), TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 18, ZIndex = 22, Parent = c })
+		Theme.Label({ Text = v.Desc, TextColor3 = C.Muted, Size = UDim2.new(1, -270, 0, 32), Position = UDim2.fromOffset(74, 36), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, MaxTextSize = 14, ZIndex = 22, Parent = c })
+		local label: string
+		local color = C.Gold
+		if riding then
+			label, color = "Слезть", C.Red
+		elseif owned then
+			label, color = "Сесть", C.Green
+		elseif id > 0 then
+			label = "Купить"
+		elseif state.IsStudio then
+			label = "Вкл (Studio)"
+		else
+			label = "Скоро"
+		end
+		local b = Theme.Button({ Text = label, Color = color, TextColor3 = if color == C.Gold then C.Bg else C.Text, Size = UDim2.fromOffset(170, 42), Position = UDim2.new(1, -182, 0.5, -21), MaxTextSize = 16, ZIndex = 22, Parent = c, OnClick = function()
+			if riding then
+				act("Ride", "")
+			elseif owned then
+				act("Ride", v.Id)
+			else
+				buyProduct(v.Pass)
+			end
+		end })
+		if not owned and id == 0 and not state.IsStudio then
+			Theme.SetEnabled(b, false)
+		end
+	end
+	hint(scroll, "Транспорт покупается один раз и остаётся навсегда. Трактор собирает созревший урожай, когда вы проезжаете рядом с грядками.", nextOrder(), 48)
+end
+
+-- =====================================================================
 -- НАГРАДЫ
 -- =====================================================================
 local function rewardText(r: any): string
@@ -1665,6 +1713,9 @@ local function buildDebugPanel(gui: ScreenGui)
 		{ "Пропуск: VIP-фермер", "DebugTogglePass", "VIP_Farmer" },
 		{ "Пропуск: Помощник", "DebugTogglePass", "Farm_Helper" },
 		{ "Пропуск: Большой амбар", "DebugTogglePass", "Big_Barn" },
+		{ "Транспорт: скейтборд", "DebugTogglePass", "Vehicle_Skateboard" },
+		{ "Транспорт: самокат", "DebugTogglePass", "Vehicle_Scooter" },
+		{ "Транспорт: трактор", "DebugTogglePass", "Vehicle_Tractor" },
 		{ "Состарить яйца (протухнут)", "DebugAgeEggs" },
 		{ "Голод почти 12 ч", "DebugStarve" },
 		{ "Новый день (награды)", "DebugNewDay" },
@@ -1995,6 +2046,7 @@ function Windows.Init(app: any, gui: ScreenGui)
 	windows.Levels = Theme.Window(container, "Levels", "Путь фермера", Vector2.new(700, 600), nil, "⭐")
 	windows.Pets = Theme.Window(container, "Pets", "Питомцы", Vector2.new(720, 600), nil, "🐾")
 	windows.Trade = Theme.Window(container, "Trade", "Обмен", Vector2.new(700, 600), nil, "🔄")
+	windows.Transport = Theme.Window(container, "Transport", "Транспорт", Vector2.new(680, 470), nil, "🚜")
 	windows.Trade.OnClose(function()
 		if App.State and App.State.Trade then
 			App.Action("TradeCancel")
@@ -2041,6 +2093,9 @@ function Windows.Init(app: any, gui: ScreenGui)
 	end
 	renderers.Trade = function()
 		renderTrade()
+	end
+	renderers.Transport = function()
+		renderTransport()
 	end
 
 	task.spawn(function()

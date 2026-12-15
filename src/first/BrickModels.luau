@@ -503,4 +503,86 @@ function BrickModels.Pet(kind: string, main: Color3, rarityColor: Color3, rarity
 	return b, colors, PET_UNIT, center
 end
 
+-- Транспорт (единица 0.4 стада). Персонаж стоит/сидит в точке (0, 0) — HumanoidRootPart над ней.
+-- Детали "Wheel" и "Hub" становятся цилиндрами (ось X), колёса крутит клиент.
+function BrickModels.Vehicle(id: string): ({ Brick }, { [string]: Color3 }, number)
+	local b: { Brick } = {}
+	local colors: { [string]: Color3 }
+	if id == "Skateboard" then
+		colors = {
+			deck = Color3.fromRGB(40, 120, 220),
+			trim = Color3.fromRGB(255, 150, 40),
+			metal = Color3.fromRGB(170, 175, 185),
+			wheel = Color3.fromRGB(240, 220, 90),
+		}
+		table.insert(b, { "Deck", "deck", 0, 1.15, 0, 4, 0.5, 10, "sp" })
+		table.insert(b, { "Kick", "trim", 0, 1.35, -5.6, 4, 0.5, 1.2 })
+		table.insert(b, { "Kick", "trim", 0, 1.35, 5.6, 4, 0.5, 1.2 })
+		for _, x in { 2.1, -2.1 } do
+			table.insert(b, { "Trim", "trim", x, 1.15, 0, 0.2, 0.5, 10 })
+		end
+		for _, z in { -3.6, 3.6 } do
+			table.insert(b, { "Truck", "metal", 0, 0.75, z, 3.4, 0.3, 0.8 })
+			for _, x in { 1.9, -1.9 } do
+				table.insert(b, { "Wheel", "wheel", x, 0.6, z, 0.8, 1.2, 1.2 })
+			end
+		end
+	elseif id == "Scooter" then
+		colors = {
+			deck = Color3.fromRGB(60, 60, 70),
+			accent = Color3.fromRGB(110, 210, 120),
+			metal = Color3.fromRGB(180, 185, 195),
+			grip = Color3.fromRGB(40, 40, 45),
+			wheel = Color3.fromRGB(235, 90, 160),
+			light = Color3.fromRGB(255, 240, 170),
+		}
+		table.insert(b, { "Deck", "deck", 0, 1.2, 0.6, 3, 0.6, 8, "sp" })
+		table.insert(b, { "Trim", "accent", 0, 1.2, 4.8, 3, 0.6, 0.6 })
+		table.insert(b, { "Fender", "accent", 0, 1.55, 5.4, 1.2, 0.3, 1.8 })
+		table.insert(b, { "Neck", "accent", 0, 1.5, -3.8, 1.2, 1, 1.2 })
+		table.insert(b, { "Stem", "accent", 0, 4.8, -4.2, 0.7, 6.4, 0.7 })
+		table.insert(b, { "Fork", "metal", 0, 1.1, -4.9, 0.9, 1.0, 0.5 })
+		table.insert(b, { "Bar", "metal", 0, 8.1, -4.2, 5, 0.5, 0.5 })
+		for _, x in { 2.7, -2.7 } do
+			table.insert(b, { "Grip", "grip", x, 8.1, -4.2, 1, 0.7, 0.7 })
+		end
+		table.insert(b, { "Lamp", "light", 0, 6.6, -4.65, 0.8, 0.8, 0.3, "n" })
+		table.insert(b, { "Wheel", "wheel", 0, 0.75, -5.3, 0.8, 1.5, 1.5 })
+		table.insert(b, { "Wheel", "wheel", 0, 0.75, 5.0, 0.8, 1.5, 1.5 })
+	else
+		colors = {
+			red = Color3.fromRGB(215, 50, 45),
+			dark = Color3.fromRGB(50, 50, 58),
+			metal = Color3.fromRGB(170, 175, 185),
+			yellow = Color3.fromRGB(250, 200, 50),
+			tyre = Color3.fromRGB(35, 35, 40),
+			light = Color3.fromRGB(255, 240, 170),
+		}
+		table.insert(b, { "Body", "red", 0, 2.6, -2.5, 6, 1.6, 15, "p" })
+		table.insert(b, { "Hood", "red", 0, 4.4, -7.2, 5, 2, 5.6, "s" })
+		table.insert(b, { "Grille", "dark", 0, 4.2, -10.1, 4, 1.6, 0.3 })
+		for _, x in { 1.6, -1.6 } do
+			table.insert(b, { "Lamp", "light", x, 4.7, -10.3, 0.9, 0.9, 0.2, "n" })
+		end
+		table.insert(b, { "Pipe", "metal", 1.5, 6.6, -6.2, 0.6, 2.4, 0.6 })
+		table.insert(b, { "PipeTop", "dark", 1.5, 7.9, -6.2, 0.8, 0.3, 0.8 })
+		table.insert(b, { "Column", "dark", 0, 5.6, -4.6, 0.5, 2.6, 0.5 })
+		table.insert(b, { "Steer", "dark", 0, 7.0, -4.2, 2.6, 0.3, 2.0 })
+		table.insert(b, { "Seat", "dark", 0, 4.1, 1.4, 4, 1.4, 3 })
+		table.insert(b, { "SeatBack", "dark", 0, 6.0, 3.3, 4, 2.6, 0.8 })
+		table.insert(b, { "Hitch", "metal", 0, 2.2, 5.6, 1.2, 0.6, 1.6 })
+		for _, x in { 3.9, -3.9 } do
+			local hx = if x > 0 then 4.85 else -4.85
+			table.insert(b, { "Wheel", "tyre", x, 2.6, 2.6, 1.6, 5.2, 5.2 })
+			table.insert(b, { "Hub", "yellow", hx, 2.6, 2.6, 0.3, 2.2, 2.2 })
+			table.insert(b, { "Fender", "red", x, 5.45, 2.6, 1.8, 0.4, 5.6, "s" })
+			local fx = if x > 0 then 3.5 else -3.5
+			local fhx = if x > 0 then 4.25 else -4.25
+			table.insert(b, { "Wheel", "tyre", fx, 1.4, -8, 1.2, 2.8, 2.8 })
+			table.insert(b, { "Hub", "yellow", fhx, 1.4, -8, 0.3, 1.3, 1.3 })
+		end
+	end
+	return b, colors, 0.4
+end
+
 return BrickModels

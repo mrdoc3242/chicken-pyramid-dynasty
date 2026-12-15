@@ -135,7 +135,7 @@ local function buildPenStructure(folder: Instance, lotCF: CFrame, penId: string)
 	make("Part", { Name = "Trough", Size = Vector3.new(1.6, 1, 4), CFrame = lotCF * CFrame.new(hw - 1.6, 0.8, -4.8), Color = Color3.fromRGB(140, 96, 56), Material = Enum.Material.WoodPlanks }, folder)
 	make("Part", { Name = "TroughFeed", Size = Vector3.new(1.2, 0.3, 3.6), CFrame = lotCF * CFrame.new(hw - 1.6, 1.25, -4.8), Color = Color3.fromRGB(230, 200, 110), Material = Enum.Material.Grass, CanCollide = false }, folder)
 	make("Part", { Name = "WashTub", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 3, 3), CFrame = lotCF * CFrame.new(hw - 1.8, 0.9, 4.6) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(170, 175, 185), Material = Enum.Material.Metal }, folder)
-	make("Part", { Name = "WashWater", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 2.6, 2.6), CFrame = lotCF * CFrame.new(hw - 1.8, 1.5, 4.6) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(110, 190, 240), Material = Enum.Material.Glass, Transparency = 0.25, CanCollide = false }, folder)
+	make("Part", { Name = "WashWater", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.06, 2.5, 2.5), CFrame = lotCF * CFrame.new(hw - 1.8, 1.64, 4.6) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(110, 190, 240), Material = Enum.Material.Glass, Transparency = 0.25, CanCollide = false }, folder)
 	local _ = w
 end
 
@@ -279,7 +279,7 @@ function AnimalService.RefreshPenStatus(session: any, penId: string)
 	local care = station:FindFirstChild("CarePrompt") :: ProximityPrompt?
 	local zoneOpen = S.Expansion.IsOpen(session, GameData.ZoneOfPen(penId))
 	if lotPrompt then
-		lotPrompt.Enabled = zoneOpen
+		lotPrompt.Enabled = zoneOpen and not session.Data.Pens[penId]
 	end
 	if not zoneOpen then
 		-- зона расширения ещё заросла: загона не видно
@@ -295,10 +295,9 @@ function AnimalService.RefreshPenStatus(session: any, penId: string)
 		if label then
 			label.Text = penSummary(session, penId)
 		end
+		-- загон построен: всё делается одной кнопкой E (уход; если делать нечего — окно загона)
 		if lotPrompt then
-			lotPrompt.ActionText = "Открыть загон"
-			lotPrompt.KeyboardKeyCode = Enum.KeyCode.F
-			lotPrompt.GamepadKeyCode = Enum.KeyCode.ButtonY
+			lotPrompt.Enabled = false
 		end
 		if not care then
 			local p = make("ProximityPrompt", { Name = "CarePrompt", ObjectText = def.Name, HoldDuration = 0.25, MaxActivationDistance = 11, RequiresLineOfSight = false }, nil)
@@ -398,6 +397,15 @@ end
 -- ---------------------------------------------------------------------
 -- Действия
 -- ---------------------------------------------------------------------
+-- Анимация кормления или мытья: клиент (Creatures.luau) видит атрибут и проигрывает её.
+local function playAnim(session: any, penId: string, index: number, kind: string)
+	local models = session.AnimalModels and session.AnimalModels[penId]
+	local model = models and models[index]
+	if model then
+		model:SetAttribute(kind .. "Until", workspace:GetServerTimeNow() + (if kind == "Eat" then 4 else 3))
+	end
+end
+
 local function penOf(session: any, penId: any): any
 	if type(penId) ~= "string" then
 		return nil
@@ -412,7 +420,7 @@ function AnimalService.Feed(session: any, penId: any, silent: boolean?): (boolea
 	end
 	local fed = 0
 	local lacking: string? = nil
-	for _, a in pen.Animals do
+	for i, a in pen.Animals do
 		if not a.Fed then
 			local feedId = animalDef(a).Feed
 			if S.Farm.Count(session, feedId) > 0 then
@@ -420,6 +428,7 @@ function AnimalService.Feed(session: any, penId: any, silent: boolean?): (boolea
 				a.Fed = true
 				a.LastTick = os.time()
 				fed += 1
+				playAnim(session, penId, i, "Eat")
 			else
 				lacking = feedId
 			end
@@ -449,11 +458,12 @@ function AnimalService.Wash(session: any, penId: any, silent: boolean?): (boolea
 		return false, "Загон не построен"
 	end
 	local washed = 0
-	for _, a in pen.Animals do
+	for i, a in pen.Animals do
 		if not a.Clean then
 			a.Clean = true
 			a.LastTick = os.time()
 			washed += 1
+			playAnim(session, penId, i, "Wash")
 		end
 	end
 	if washed == 0 then

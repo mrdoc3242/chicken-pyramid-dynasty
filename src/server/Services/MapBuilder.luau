@@ -41,7 +41,7 @@ local Layout = {
 	Stall = Vector3.new(26, 0, -44),
 	OrderBoard = Vector3.new(-24, 0, -46),
 	Sign = Vector3.new(0, 0, -52),
-	Gallery = Vector3.new(-31, 0, 29),
+	Gallery = Vector3.new(-17, 0, -53), -- в линии переднего забора, лицом к дорожке
 	ChickSign = Vector3.new(-11, 0, -36),
 	Spawn = Vector3.new(0, 4, -40),
 }
@@ -196,11 +196,11 @@ local function buildField(parent: Instance, index: number, cf: CFrame): BasePart
 		Material = Enum.Material.Ground,
 	}, parent)
 	field:SetAttribute("FieldIndex", index)
-	for _, d in { { 0, -4.35, 9, 0.35 }, { 0, 4.35, 9, 0.35 }, { -4.35, 0, 0.35, 8.4 }, { 4.35, 0, 0.35, 8.4 } } do
+	for _, d in { { 0, -4.35, 9, 0.35 }, { 0, 4.35, 9, 0.35 }, { -4.35, 0, 0.35, 8.3 }, { 4.35, 0, 0.35, 8.3 } } do
 		make("Part", {
 			Name = "Border",
-			Size = Vector3.new(d[3], 1.25, d[4]),
-			CFrame = cf * CFrame.new(d[1], 0.62, d[2]),
+			Size = Vector3.new(d[3], if d[3] < 1 then 1.2 else 1.25, d[4]),
+			CFrame = cf * CFrame.new(d[1], if d[3] < 1 then 0.6 else 0.62, d[2]),
 			Color = Color3.fromRGB(140, 100, 62),
 			Material = Enum.Material.WoodPlanks,
 		}, field)
@@ -362,8 +362,8 @@ local function buildExpansions(plot: Model, cf: CFrame)
 	make("Part", { Name = "ExpansionBorder", Size = Vector3.new(size + 2, 1.6, depth + 2), CFrame = cf * CFrame.new(0, -1.3, zCenter), Color = Color3.fromRGB(130, 100, 64), Material = Enum.Material.Ground }, folder)
 	local pathColor = Color3.fromRGB(196, 164, 116)
 	-- дорожка от заднего двора к калитке и поперечная дорожка вдоль зон
-	make("Part", { Name = "GatePath", Size = Vector3.new(8, 0.3, 26), CFrame = cf * CFrame.new(0, 0.1, 48), Color = pathColor, Material = Enum.Material.Ground, CanCollide = false }, folder)
-	make("Part", { Name = "ZonePath", Size = Vector3.new(104, 0.3, 5), CFrame = cf * CFrame.new(0, 0.1, half + 6), Color = pathColor, Material = Enum.Material.Ground, CanCollide = false }, folder)
+	make("Part", { Name = "GatePath", Size = Vector3.new(8, 0.3, 26), CFrame = cf * CFrame.new(0, 0.18, 48), Color = pathColor, Material = Enum.Material.Ground, CanCollide = false }, folder)
+	make("Part", { Name = "ZonePath", Size = Vector3.new(104, 0.3, 5), CFrame = cf * CFrame.new(0, 0.14, half + 6), Color = pathColor, Material = Enum.Material.Ground, CanCollide = false }, folder)
 	local function w(x: number, z: number): Vector3
 		return (cf * CFrame.new(x, 0, z)).Position
 	end
@@ -418,7 +418,7 @@ local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
 	make("Part", { Name = "Base", Size = Vector3.new(size, 2, size), CFrame = cf * CFrame.new(0, -1, 0), Color = Color3.fromRGB(106, 178, 70), Material = Enum.Material.Grass }, plot)
 	make("Part", { Name = "Border", Size = Vector3.new(size + 2, 1.6, size + 2), CFrame = cf * CFrame.new(0, -1.3, 0), Color = Color3.fromRGB(130, 100, 64), Material = Enum.Material.Ground }, plot)
 	make("Part", { Name = "PlotPath", Size = Vector3.new(9, 0.3, 84), CFrame = cf * CFrame.new(0, 0.1, -12), Color = Color3.fromRGB(196, 164, 116), Material = Enum.Material.Ground, CanCollide = false }, plot)
-	make("Part", { Name = "BackPath", Size = Vector3.new(96, 0.3, 6), CFrame = cf * CFrame.new(0, 0.1, 32), Color = Color3.fromRGB(196, 164, 116), Material = Enum.Material.Ground, CanCollide = false }, plot)
+	make("Part", { Name = "BackPath", Size = Vector3.new(96, 0.3, 6), CFrame = cf * CFrame.new(0, 0.14, 32), Color = Color3.fromRGB(196, 164, 116), Material = Enum.Material.Ground, CanCollide = false }, plot)
 
 	local fields = make("Folder", { Name = "Fields" }, plot)
 	for i, pos in Layout.Fields do
@@ -442,12 +442,35 @@ local function buildPlot(parent: Instance, index: number, cf: CFrame): Model
 	prompt(plot:FindFirstChild("OrderBoard") :: BasePart, "OrderPrompt", "Orders", "Заказы", "Доска заказов").MaxActivationDistance = 14
 	buildSign(plot, at(Layout.Sign))
 
-	-- Галерея расписных яиц
-	local gallery = make("Part", { Name = "Gallery", Size = Vector3.new(20, 9, 0.6), CFrame = at(Layout.Gallery) * CFrame.new(0, 6.5, 0), Color = Color3.fromRGB(250, 240, 220), Material = Enum.Material.WoodPlanks }, plot)
-	for _, x in { -9.4, 9.4 } do
-		make("Part", { Name = "Leg", Size = Vector3.new(0.8, 2.2, 0.8), CFrame = at(Layout.Gallery) * CFrame.new(x, 1.1, 0), Color = Color3.fromRGB(110, 76, 46), Material = Enum.Material.Wood }, gallery)
+	-- Галерея расписных яиц: стенд с полочками у входа на ферму, лицом к дорожке.
+	-- Яйца ставит StallService в слоты Slot1..8 (вложения в основании стенда).
+	local gcf = at(Layout.Gallery)
+	local woodDark = Color3.fromRGB(120, 80, 48)
+	local stand = make("Model", { Name = "GalleryStand" }, plot)
+	local gbase = make("Part", { Name = "GalleryBase", Size = Vector3.new(11, 0.8, 3.8), CFrame = gcf * CFrame.new(0, 0.4, 0), Color = woodDark, Material = Enum.Material.WoodPlanks }, stand)
+	make("Part", { Name = "Shelf", Size = Vector3.new(11, 2.8, 1.9), CFrame = gcf * CFrame.new(0, 2.2, 0.95), Color = Color3.fromRGB(150, 104, 62), Material = Enum.Material.WoodPlanks }, stand)
+	for _, x in { -5.3, 5.3 } do
+		make("Part", { Name = "Post", Size = Vector3.new(0.6, 10.4, 0.6), CFrame = gcf * CFrame.new(x, 5.2, 1.6), Color = woodDark, Material = Enum.Material.Wood }, stand)
 	end
-	make("Part", { Name = "GalleryRoof", Size = Vector3.new(21.5, 0.6, 2.4), CFrame = at(Layout.Gallery) * CFrame.new(0, 11.3, 0), Color = Color3.fromRGB(80, 140, 200), Material = Enum.Material.Slate }, gallery)
+	make("Part", { Name = "Awning", Size = Vector3.new(11.8, 0.4, 4.6), CFrame = gcf * CFrame.new(0, 10.6, 0) * CFrame.Angles(math.rad(-8), 0, 0), Color = Color3.fromRGB(80, 140, 200), Material = Enum.Material.Slate }, stand)
+	for k = 0, 5 do
+		make("Part", { Name = "AwningStripe", Size = Vector3.new(1, 0.42, 4.62), CFrame = gcf * CFrame.new(-4.9 + k * 1.96, 10.6, 0) * CFrame.Angles(math.rad(-8), 0, 0), Color = Color3.fromRGB(250, 246, 236), Material = Enum.Material.Slate }, stand)
+	end
+	local gallery = make("Part", { Name = "Gallery", Size = Vector3.new(10, 2.4, 0.4), CFrame = gcf * CFrame.new(0, 8.4, 1.6), Color = Color3.fromRGB(250, 240, 220), Material = Enum.Material.WoodPlanks }, plot)
+	local slot = 0
+	for row = 1, 2 do
+		for col = 0, 3 do
+			slot += 1
+			local x = -3.9 + col * 2.6
+			local y = if row == 1 then 0.8 else 3.6
+			local z = if row == 1 then -0.95 else 0.95
+			make("Part", { Name = "Cup", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.35, 1.5, 1.5), CFrame = gcf * CFrame.new(x, y + 0.17, z) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(240, 196, 70), Material = Enum.Material.SmoothPlastic }, stand)
+			local a = Instance.new("Attachment")
+			a.Name = "Slot" .. slot
+			a.CFrame = gbase.CFrame:ToObjectSpace(gcf * CFrame.new(x, y + 0.2 + 1.4, z))
+			a.Parent = gbase
+		end
+	end
 	prompt(gallery, "GalleryPrompt", "Gallery", "Расписать яйцо", "Галерея яиц").MaxActivationDistance = 14
 
 	-- Табличка мини-игры

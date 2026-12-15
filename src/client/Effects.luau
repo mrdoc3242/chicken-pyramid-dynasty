@@ -74,6 +74,98 @@ local function confetti(count: number)
 	end
 end
 
+-- Урожай выпрыгивает из грядки кубиками и по дуге летит к игроку.
+local function harvestFly(cropId: string, pos: Vector3)
+	local character = Players.LocalPlayer.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return
+	end
+	local crop = GameData.Crop(cropId)
+	local color: Color3 = (crop and crop.Color) or Color3.fromRGB(240, 200, 90)
+	local folder = Instance.new("Folder")
+	folder.Name = "HarvestFx"
+	folder.Parent = Workspace
+	local pieces = {}
+	for gx = -1, 1 do
+		for gz = -1, 1 do
+			local p = Instance.new("Part")
+			p.Anchored = true
+			p.CanCollide = false
+			p.CanQuery = false
+			p.CanTouch = false
+			p.Size = Vector3.new(0.6, 0.6, 0.6)
+			p.Color = color
+			p.Material = Enum.Material.SmoothPlastic
+			p.CFrame = CFrame.new(pos + Vector3.new(gx * 2.5, 1.2, gz * 2.4))
+			p.Parent = folder
+			-- маленький «шип», как у кубика конструктора
+			local stud = Instance.new("Part")
+			stud.Anchored = true
+			stud.CanCollide = false
+			stud.CanQuery = false
+			stud.CanTouch = false
+			stud.Shape = Enum.PartType.Cylinder
+			stud.Size = Vector3.new(0.12, 0.36, 0.36)
+			stud.Color = color
+			stud.Parent = folder
+			table.insert(pieces, { Part = p, Stud = stud, From = p.Position, Delay = math.random() * 0.15, Spin = math.random() * 6 })
+		end
+	end
+	local sparkAtt = Instance.new("Attachment")
+	local anchor = Instance.new("Part")
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.one
+	anchor.CFrame = CFrame.new(pos + Vector3.new(0, 1, 0))
+	anchor.Parent = folder
+	sparkAtt.Parent = anchor
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(color, Color3.new(1, 1, 1))
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) })
+	pe.Lifetime = NumberRange.new(0.4, 0.8)
+	pe.Speed = NumberRange.new(6, 10)
+	pe.SpreadAngle = Vector2.new(70, 70)
+	pe.EmissionDirection = Enum.NormalId.Top
+	pe.Acceleration = Vector3.new(0, -20, 0)
+	pe.LightEmission = 0.5
+	pe.Rate = 0
+	pe.Parent = sparkAtt
+	pe:Emit(30)
+	local start = os.clock()
+	local DURATION = 0.75
+	local conn: RBXScriptConnection? = nil
+	conn = RunService.RenderStepped:Connect(function()
+		local now = os.clock() - start
+		local target = if hrp.Parent then hrp.Position else pos
+		local alive = false
+		for _, piece in pieces do
+			local k = math.clamp((now - piece.Delay) / DURATION, 0, 1)
+			if k < 1 then
+				alive = true
+			end
+			local e = k * k * (3 - 2 * k)
+			local flat = piece.From:Lerp(target, e)
+			local arc = math.sin(k * math.pi) * 4
+			local size = 0.6 * (1 - k * 0.7)
+			local cf = CFrame.new(flat + Vector3.new(0, arc, 0)) * CFrame.Angles(now * piece.Spin, now * 4, 0)
+			piece.Part.Size = Vector3.new(size, size, size)
+			piece.Part.CFrame = cf
+			piece.Part.Transparency = if k >= 1 then 1 else 0
+			piece.Stud.Size = Vector3.new(size * 0.2, size * 0.6, size * 0.6)
+			piece.Stud.CFrame = cf * CFrame.new(0, size * 0.6, 0) * CFrame.Angles(0, 0, math.rad(90))
+			piece.Stud.Transparency = piece.Part.Transparency
+		end
+		if not alive and conn then
+			conn:Disconnect()
+			folder:Destroy()
+		end
+	end)
+end
+
 local function coinBurst(text: string)
 	local label = Theme.Label({
 		Text = text,
@@ -172,6 +264,9 @@ function Effects.OnFx(kind: string, payload: any)
 		coinBurst(string.format("+%d 💰", payload.Amount or 0))
 	elseif kind == "Harvest" then
 		Theme.PlaySound("Collect", 0.5)
+		if typeof(payload.Pos) == "Vector3" and type(payload.Item) == "string" then
+			harvestFly(payload.Item, payload.Pos)
+		end
 		coinBurst(string.format("+%s", GameData.ItemLabel(payload.Item or "", payload.Count)))
 	elseif kind == "Collect" then
 		Theme.PlaySound("Collect", 0.6)
@@ -223,7 +318,7 @@ function Effects.OnFx(kind: string, payload: any)
 	elseif kind == "Painted" then
 		Theme.PlaySound("TierUp", 0.6)
 		confetti(15)
-		Hud.Toast("Яйцо расписано и стоит в галерее фермы!", "success")
+		Hud.Toast("Яйцо расписано и стоит на стенде у входа на ферму!", "success")
 	elseif kind == "Liked" then
 		Theme.PlaySound("Collect", 0.6)
 		Hud.Toast(string.format("❤ %s оценил(а) вашу ферму!", tostring(payload.Name)), "gold")

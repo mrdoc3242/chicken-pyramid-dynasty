@@ -230,18 +230,21 @@ function PetService.RenderFollowers(session: any)
 			local a1 = Instance.new("Attachment")
 			a1.Name = "PetSlot" .. i
 			a1.Position = offset + Vector3.new(0, groundY + centerY, 0)
+			-- клиент хозяина двигает эту точку: питомец гуляет рядом, а не висит на привязи
+			a1:SetAttribute("BaseY", groundY + centerY)
 			a1.Parent = hrp
 			local ap = Instance.new("AlignPosition")
 			ap.Attachment0 = a0
 			ap.Attachment1 = a1
 			ap.MaxForce = 1e6
-			ap.Responsiveness = 18
+			ap.Responsiveness = 9
+			ap.MaxVelocity = 28
 			ap.Parent = root
 			local ao = Instance.new("AlignOrientation")
 			ao.Attachment0 = a0
 			ao.Attachment1 = a1
 			ao.MaxTorque = 1e6
-			ao.Responsiveness = 18
+			ao.Responsiveness = 8
 			ao.Parent = root
 			model.Parent = holder
 			pcall(function()

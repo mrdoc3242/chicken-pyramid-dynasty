@@ -14,6 +14,16 @@ Config.GamePasses = ({
 	VIP_Farmer = 0, -- VIP-фермер: +2 грядки, +2 места в лавке, +1 место в очереди построек, VIP-табличка
 	Farm_Helper = 0, -- Помощник фермера: сам собирает продукцию, кормит и моет животных (пока вы в игре)
 	Big_Barn = 0, -- Большой амбар: +100 мест
+	Vehicle_Skateboard = 0, -- Транспорт: скейтборд
+	Vehicle_Scooter = 0, -- Транспорт: самокат
+	Vehicle_Tractor = 0, -- Транспорт: маленький трактор (собирает урожай широкой полосой)
+} :: any)
+
+-- Транспорт: пропуск, скорость (обычная ходьба 16) и насколько поднимается персонаж.
+Config.Vehicles = ({
+	{ Id = "Skateboard", Pass = "Vehicle_Skateboard", Icon = "🏁", Title = "Скейтборд", Speed = 26, Lift = 0.55, Pose = "Balance", Desc = "Быстрый и лёгкий: скорость 26." },
+	{ Id = "Scooter", Pass = "Vehicle_Scooter", Icon = "🛴", Title = "Самокат", Speed = 30, Lift = 0.6, Pose = "Handle", Desc = "Самый быстрый: скорость 30." },
+	{ Id = "Tractor", Pass = "Vehicle_Tractor", Icon = "🚜", Title = "Трактор", Speed = 24, Lift = 0.5, Pose = "Sit", HarvestReach = 7.5, Desc = "Скорость 24 и собирает урожай широкой полосой." },
 } :: any)
 
 Config.DevProducts = ({
@@ -35,6 +45,9 @@ Config.ShopItems = ({
 	{ Key = "VIP_Farmer", Kind = "Pass", Icon = "👑", Title = "VIP-фермер", Desc = "+2 грядки, +2 места в лавке, +1 место в очереди каждой постройки и VIP-табличка над фермой." },
 	{ Key = "Farm_Helper", Kind = "Pass", Icon = "🤖", Title = "Помощник фермера", Desc = "Пока вы в игре, сам собирает продукцию, кормит животных кормом из амбара и моет их." },
 	{ Key = "Big_Barn", Kind = "Pass", Icon = "🏚", Title = "Большой амбар", Desc = "+100 мест в амбаре навсегда." },
+	{ Key = "Vehicle_Skateboard", Kind = "Pass", Icon = "🏁", Title = "Скейтборд", Desc = "Катайтесь по ферме быстрее. Сесть и слезть — кнопка «Транспорт»." },
+	{ Key = "Vehicle_Scooter", Kind = "Pass", Icon = "🛴", Title = "Самокат", Desc = "Самый быстрый транспорт. Сесть и слезть — кнопка «Транспорт»." },
+	{ Key = "Vehicle_Tractor", Kind = "Pass", Icon = "🚜", Title = "Маленький трактор", Desc = "Красный трактор: собирает урожай широкой полосой, когда проезжаете по грядкам." },
 	{ Key = "Pet_Egg", Kind = "Product", Icon = "🥚", Title = "Звёздное яйцо питомца", Desc = "Случайный питомец-помощник. Шансы: обычный 40%, редкий 38%, эпический 17%, легендарный 5%." },
 	{ Key = "Farm_Expansion", Kind = "Product", Icon = "🗺", Title = "Расширение фермы", Desc = "Сразу открывает следующую зону фермы, не дожидаясь уровня: свинарник → коровник → овчарня." },
 	{ Key = "Boost_30", Kind = "Product", Icon = "⚡", Title = "Ускоритель на 30 минут", Desc = "Грядки, постройки и животные работают в 2 раза быстрее." },
@@ -625,7 +638,7 @@ Config.Map = {
 	PlotRadius = 175,
 	SquareSize = 130,
 	ExistingMapName = "HenHavenFarmMap",
-	MapVersion = 2, -- карта из файла другой версии пересобирается
+	MapVersion = 3, -- карта из файла другой версии пересобирается
 	ExpansionDepth = 50, -- глубина земли расширений за задним забором участка
 }
 
