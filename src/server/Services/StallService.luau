@@ -212,7 +212,23 @@ function StallService.RenderGallery(session: any)
 	if old then
 		old:Destroy()
 	end
-	local gui = make("SurfaceGui", { Name = "Art", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud, PixelsPerStud = 20, LightInfluence = 0 }, nil)
+	-- Рисунки игроков видит только их автор: картина рисуется в PlayerGui хозяина
+	-- (SurfaceGui с Adornee), а все остальные видят на стенде только табличку.
+	-- Так свободное рисование не показывается другим игрокам (возрастной рейтинг Roblox).
+	local pg = session.Player:FindFirstChildOfClass("PlayerGui")
+	local oldPrivate = pg and pg:FindFirstChild("GalleryArt")
+	if oldPrivate then
+		oldPrivate:Destroy()
+	end
+	local public = make("SurfaceGui", { Name = "Art", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud, PixelsPerStud = 20, LightInfluence = 0 }, nil)
+	local pbg = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(250, 240, 220) }, public)
+	make("TextLabel", { Size = UDim2.fromScale(0.9, 0.5), Position = UDim2.fromScale(0.05, 0.25), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextScaled = true, TextWrapped = true, TextColor3 = Color3.fromRGB(110, 60, 30), Text = "🎨 Галерея яиц\nРасписные яйца видит только хозяин фермы" }, pbg)
+	public.Parent = gallery
+	if not pg then
+		return
+	end
+	local gui = make("SurfaceGui", { Name = "GalleryArt", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud, PixelsPerStud = 20, LightInfluence = 0, ResetOnSpawn = false, ZOffset = 1 }, nil)
+	gui.Adornee = gallery
 	local bg = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(250, 240, 220) }, gui)
 	make("TextLabel", { Size = UDim2.fromScale(1, 0.14), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextScaled = true, TextColor3 = Color3.fromRGB(110, 60, 30), Text = "🎨 Галерея яиц " .. session.Player.DisplayName }, bg)
 	local grid = make("Frame", { Size = UDim2.fromScale(0.96, 0.82), Position = UDim2.fromScale(0.02, 0.16), BackgroundTransparency = 1 }, bg)
@@ -238,7 +254,7 @@ function StallService.RenderGallery(session: any)
 			egg.BackgroundTransparency = 0.6
 		end
 	end
-	gui.Parent = gallery
+	gui.Parent = pg
 end
 
 function StallService.Paint(session: any, drawing: any): (boolean, string?)
@@ -297,6 +313,11 @@ function StallService.Cleanup(session: any)
 	local art = plot.Gallery:FindFirstChild("Art")
 	if art then
 		art:Destroy()
+	end
+	local pg = session.Player and session.Player:FindFirstChildOfClass("PlayerGui")
+	local priv = pg and pg:FindFirstChild("GalleryArt")
+	if priv then
+		priv:Destroy()
 	end
 	for _, d in plot.Stall:GetDescendants() do
 		if d:IsA("TextLabel") and d.Name == "OwnerName" then
