@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameData = require(ReplicatedStorage.Shared.GameData)
+local BrickModels = require(script.Parent.BrickModels)
 
 local PetService = {}
 local S: any = nil
@@ -151,78 +152,17 @@ local function petsFolder(): Folder
 	return f
 end
 
-local function part(model: Model, name: string, size: Vector3, color: Color3, offset: CFrame, shape: Enum.PartType?): BasePart
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Size = size
-	p.Color = color
-	p.Material = Enum.Material.SmoothPlastic
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.Massless = true
-	if shape then
-		p.Shape = shape
-	end
-	p.CFrame = offset
-	p.Parent = model
-	return p
-end
-
-local function weld(a: BasePart, b: BasePart)
-	local w = Instance.new("WeldConstraint")
-	w.Part0 = a
-	w.Part1 = b
-	w.Parent = a
-end
-
--- Небольшая модель питомца из простых деталей. Возвращает модель и корневую деталь.
-local function buildPet(pet: any): (Model, BasePart)
+-- Питомец из кубиков. Возвращает модель, корневую деталь и высоту центра тела над землёй.
+local function buildPet(pet: any): (Model, BasePart, number)
 	local t = GameData.PetType(pet.Type) or P.Types[1]
-	local r = GameData.PetRarity(pet.Rarity)
+	local r, rIndex = GameData.PetRarity(pet.Rarity)
 	local model = Instance.new("Model")
 	model.Name = "Pet_" .. pet.Type
-	local c = t.Color
-	local dark = c:Lerp(Color3.new(0, 0, 0), 0.35)
-	local root = part(model, "Root", Vector3.new(1.6, 1.3, 2), c, CFrame.new(), nil)
-	local body = Instance.new("SpecialMesh")
-	body.MeshType = Enum.MeshType.Sphere
-	body.Parent = root
-	local head = part(model, "Head", Vector3.new(1.3, 1.2, 1.2), c, CFrame.new(0, 0.75, -0.9), nil)
-	local hm = Instance.new("SpecialMesh")
-	hm.MeshType = Enum.MeshType.Sphere
-	hm.Parent = head
-	weld(root, head)
-	for _, side in { -1, 1 } do
-		local eye = part(model, "Eye", Vector3.new(0.18, 0.18, 0.18), Color3.fromRGB(20, 20, 25), CFrame.new(side * 0.25, 0.9, -1.48), Enum.PartType.Ball)
-		weld(root, eye)
-		local ear: BasePart
-		if pet.Type == "Cat" or pet.Type == "Fox" then
-			ear = part(model, "Ear", Vector3.new(0.35, 0.5, 0.2), dark, CFrame.new(side * 0.4, 1.45, -0.85) * CFrame.Angles(0, 0, -side * 0.3), nil)
-			local m = Instance.new("SpecialMesh")
-			m.MeshType = Enum.MeshType.Wedge
-			m.Parent = ear
-		elseif pet.Type == "Dog" then
-			ear = part(model, "Ear", Vector3.new(0.3, 0.6, 0.25), dark, CFrame.new(side * 0.62, 0.85, -0.9) * CFrame.Angles(0, 0, side * 0.25), nil)
-		elseif pet.Type == "Owl" then
-			ear = part(model, "Tuft", Vector3.new(0.25, 0.4, 0.2), dark, CFrame.new(side * 0.45, 1.4, -0.9), nil)
-			local wing = part(model, "Wing", Vector3.new(0.25, 0.9, 1.3), dark, CFrame.new(side * 0.8, 0, 0), nil)
-			weld(root, wing)
-		else -- Bear
-			ear = part(model, "Ear", Vector3.new(0.4, 0.4, 0.2), dark, CFrame.new(side * 0.5, 1.3, -0.85), Enum.PartType.Ball)
-		end
-		weld(root, ear)
-	end
-	if pet.Type == "Fox" or pet.Type == "Cat" or pet.Type == "Dog" then
-		local tail = part(model, "Tail", Vector3.new(0.35, 0.35, 1.1), if pet.Type == "Fox" then Color3.fromRGB(250, 245, 235) else dark, CFrame.new(0, 0.45, 1.2) * CFrame.Angles(0.6, 0, 0), nil)
-		weld(root, tail)
-	end
-	local nose = part(model, "Nose", Vector3.new(0.2, 0.15, 0.15), if pet.Type == "Owl" then Color3.fromRGB(240, 180, 40) else Color3.fromRGB(40, 30, 30), CFrame.new(0, 0.7, -1.5), nil)
-	weld(root, nose)
+	-- питомец из кубиков; детали приварены к телу, чтобы он мог ходить за игроком
+	local bricks, colors, unit, center = BrickModels.Pet(pet.Type, t.Color, r.Color, rIndex)
+	local root = BrickModels.Build(model, bricks, { Root = CFrame.new(), Unit = unit, Colors = colors, Anchored = false })
+	local head = (model:FindFirstChild("Head") or root) :: BasePart
 	-- Свечение по редкости
-	local _, rIndex = GameData.PetRarity(pet.Rarity)
 	if rIndex >= 2 then
 		local light = Instance.new("PointLight")
 		light.Color = r.Color
@@ -251,8 +191,7 @@ local function buildPet(pet: any): (Model, BasePart)
 	l.TextStrokeTransparency = 0.3
 	l.Text = string.format("%s %s", t.Name, r.Name)
 	l.Parent = bb
-	model.PrimaryPart = root
-	return model, root
+	return model, root, center * unit
 end
 
 local OFFSETS = { Vector3.new(-3.2, 0, 2.6), Vector3.new(3.2, 0, 2.6), Vector3.new(0, 0, 4.6), Vector3.new(-5.5, 0, 4.5) }
@@ -269,20 +208,26 @@ function PetService.RenderFollowers(session: any)
 	if not hrp or #session.Data.PetsEquipped == 0 then
 		return
 	end
+	-- высота земли относительно HumanoidRootPart: так питомцы стоят лапами на земле
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	local groundY = -3
+	if hum and hum.RigType == Enum.HumanoidRigType.R15 then
+		groundY = -(hum.HipHeight + hrp.Size.Y / 2)
+	end
 	local holder = Instance.new("Folder")
 	holder.Name = holderName
 	holder.Parent = petsFolder()
 	for i, id in session.Data.PetsEquipped do
 		local pet = find(session, id)
 		if pet then
-			local model, root = buildPet(pet)
+			local model, root, centerY = buildPet(pet)
 			local offset = OFFSETS[i] or OFFSETS[#OFFSETS]
 			model:PivotTo(hrp.CFrame * CFrame.new(offset))
 			local a0 = Instance.new("Attachment")
 			a0.Parent = root
 			local a1 = Instance.new("Attachment")
 			a1.Name = "PetSlot" .. i
-			a1.Position = offset + Vector3.new(0, -1.2, 0)
+			a1.Position = offset + Vector3.new(0, groundY + centerY, 0)
 			a1.Parent = hrp
 			local ap = Instance.new("AlignPosition")
 			ap.Attachment0 = a0
