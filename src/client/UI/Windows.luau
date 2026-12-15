@@ -1650,9 +1650,11 @@ local function buildDebugPanel(gui: ScreenGui)
 	})
 	Theme.Corner(panel, 10)
 	Theme.Stroke(panel, C.Purple, 2)
-	local defs = {
+	local defs: { any } = {
 		{ "+5000 монет и товары", "DebugCoins" },
 		{ "Новый уровень", "DebugXp" },
+		{ "+5 уровней", "DebugXp", 5 },
+		{ "Быстрое время ×10 (вкл/выкл)", "DebugFast" },
 		{ "Завершить все таймеры", "DebugFinish" },
 		{ "Ускоритель ×2", "DebugProduct", "Boost_30" },
 		{ "Мешок корма", "DebugProduct", "Feed_Pack" },
@@ -1669,13 +1671,24 @@ local function buildDebugPanel(gui: ScreenGui)
 		{ "Сбросить прогресс", "DebugReset" },
 	}
 	local expanded = false
-	local list: Frame
-	Theme.Button({ Text = "🛠 Отладка Studio", Color = C.Purple, Size = UDim2.new(1, -8, 0, 30), Position = UDim2.fromOffset(4, 4), MaxTextSize = 15, Parent = panel, OnClick = function()
+	local list: ScrollingFrame
+	local listHeight = math.min(#defs * 34, 440)
+	Theme.Button({ Text = "🛠 Тест-панель", Color = C.Purple, Size = UDim2.new(1, -8, 0, 30), Position = UDim2.fromOffset(4, 4), MaxTextSize = 15, Parent = panel, OnClick = function()
 		expanded = not expanded
-		panel.Size = UDim2.fromOffset(220, if expanded then 46 + #defs * 34 else 38)
+		panel.Size = UDim2.fromOffset(220, if expanded then 46 + listHeight else 38)
 		list.Visible = expanded
 	end })
-	list = Theme.New("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(4, 40), Size = UDim2.new(1, -8, 0, #defs * 34), Visible = false, Parent = panel })
+	list = Theme.New("ScrollingFrame", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(4, 40),
+		Size = UDim2.new(1, -8, 0, listHeight),
+		CanvasSize = UDim2.fromOffset(0, #defs * 34),
+		ScrollBarThickness = 4,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		Visible = false,
+		Parent = panel,
+	})
 	Theme.List(list, 4).VerticalAlignment = Enum.VerticalAlignment.Top
 	for i, def in defs do
 		Theme.Button({ Text = def[1], Color = i == #defs and C.Red or C.PanelLight, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = i, MaxTextSize = 14, Parent = list, OnClick = function()
@@ -1816,9 +1829,20 @@ function Windows.Init(app: any, gui: ScreenGui)
 		end
 	end)
 
-	if RunService:IsStudio() and Config.Studio.DebugPanel then
-		buildDebugPanel(gui)
+	-- Панель отладки: в Studio и у тестировщиков на живом сервере (сервер ставит атрибут Tester).
+	local localPlayer = game:GetService("Players").LocalPlayer
+	local debugBuilt = false
+	local function tryDebug()
+		if debugBuilt then
+			return
+		end
+		if (RunService:IsStudio() and Config.Studio.DebugPanel) or localPlayer:GetAttribute("Tester") == true then
+			debugBuilt = true
+			buildDebugPanel(gui)
+		end
 	end
+	tryDebug()
+	localPlayer:GetAttributeChangedSignal("Tester"):Connect(tryDebug)
 end
 
 return Windows

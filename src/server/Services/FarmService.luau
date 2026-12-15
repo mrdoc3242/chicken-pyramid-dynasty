@@ -154,6 +154,9 @@ end
 -- Длительность работы с учётом Studio и ускорителя.
 function FarmService.Duration(session: any, base: number): number
 	local d = GameData.Scaled(base)
+	if session.FastTimers then
+		d = math.max(2, math.floor(d * Config.Testers.FastFactor))
+	end
 	if FarmService.BoostActive(session) then
 		d = math.max(2, math.floor(d / Config.Boost.Multiplier))
 	end

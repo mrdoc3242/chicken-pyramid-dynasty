@@ -26,7 +26,11 @@ local function animalDef(a: any): any
 end
 
 function AnimalService.Interval(session: any, a: any): number
-	return GameData.Scaled(animalDef(a).Time)
+	local t = GameData.Scaled(animalDef(a).Time)
+	if session.FastTimers then
+		t = math.max(5, math.floor(t * Config.Testers.FastFactor))
+	end
+	return t
 end
 
 function AnimalService.Working(a: any): boolean

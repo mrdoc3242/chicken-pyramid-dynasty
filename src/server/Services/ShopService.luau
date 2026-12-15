@@ -164,6 +164,40 @@ local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
+-- Может ли игрок пользоваться панелью отладки (Studio или тестировщик на живом сервере).
+local testerCache: { [Player]: boolean } = {}
+function ShopService.IsTester(player: Player): boolean
+	if RunService:IsStudio() then
+		return Config.Studio.DebugPanel == true
+	end
+	local t = Config.Testers
+	if not t.Enabled then
+		return false
+	end
+	local cached = testerCache[player]
+	if cached ~= nil then
+		return cached
+	end
+	local ok = table.find(t.UserIds, player.UserId) ~= nil
+	if not ok and t.OwnerAndFriends and game.CreatorType == Enum.CreatorType.User and game.CreatorId > 0 then
+		if player.UserId == game.CreatorId then
+			ok = true
+		else
+			local success, friends = pcall(function()
+				return (player :: any):IsFriendsWithAsync(game.CreatorId)
+			end)
+			if not success then
+				success, friends = pcall(function()
+					return (player :: any):IsFriendsWith(game.CreatorId)
+				end)
+			end
+			ok = success and friends == true
+		end
+	end
+	testerCache[player] = ok
+	return ok
+end
+
 function ShopService.Init(services: any)
 	S = services
 	local P = S.Players
@@ -192,12 +226,27 @@ function ShopService.Init(services: any)
 
 	local function studioOnly(fn: (session: any, payload: any) -> ...any): (session: any, payload: any) -> ...any
 		return function(session, payload)
-			if not RunService:IsStudio() or not Config.Studio.DebugPanel then
-				return false, "Только в Studio"
+			if not ShopService.IsTester(session.Player) then
+				return false, "Только для тестировщиков"
 			end
 			return fn(session, payload)
 		end
 	end
+
+	local function markTester(player: Player)
+		task.spawn(function()
+			if ShopService.IsTester(player) then
+				player:SetAttribute("Tester", true)
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(markTester)
+	for _, p in Players:GetPlayers() do
+		markTester(p)
+	end
+	Players.PlayerRemoving:Connect(function(p)
+		testerCache[p] = nil
+	end)
 
 	P.RegisterAction("DebugProduct", studioOnly(function(session, payload): ...any
 		if type(payload) ~= "string" or not productHandlers[payload] then
@@ -229,9 +278,20 @@ function ShopService.Init(services: any)
 		S.Farm.AddItems(session, { Wheat = 10, Corn = 10, ChickenFeed = 5, Egg = 3 }, true)
 		return true, "+5000 монет, +3 удобрения и немного товаров"
 	end))
-	P.RegisterAction("DebugXp", studioOnly(function(session): ...any
-		S.Farm.AddXp(session, GameData.XpToNext(session.Data.Level) - session.Data.Xp)
-		return true, "Новый уровень!"
+	P.RegisterAction("DebugXp", studioOnly(function(session, payload): ...any
+		local count = if type(payload) == "number" then math.clamp(math.floor(payload), 1, 10) else 1
+		for _ = 1, count do
+			if session.Data.Level >= Config.Levels.Max then
+				break
+			end
+			S.Farm.AddXp(session, GameData.XpToNext(session.Data.Level) - session.Data.Xp)
+		end
+		return true, string.format("Уровень %d!", session.Data.Level)
+	end))
+	P.RegisterAction("DebugFast", studioOnly(function(session): ...any
+		session.FastTimers = not session.FastTimers
+		session.Player:SetAttribute("FastTimers", session.FastTimers)
+		return true, if session.FastTimers then "Быстрое время включено: новые таймеры в 10 раз короче" else "Быстрое время выключено"
 	end))
 	P.RegisterAction("DebugFinish", studioOnly(function(session): ...any
 		S.Farm.FinishAll(session)
